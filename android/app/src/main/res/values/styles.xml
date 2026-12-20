@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 主题：深色 TV 风格，无 ActionBar，全屏沉浸 -->
+    <style name="AppTheme" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@color/bg_dark</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+
+    <style name="SettingsTheme" parent="AppTheme">
+        <!-- 等待系统应用播放页方向后再绘制，避免先显示错误方向的启动预览。 -->
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+</resources>

@@ -1,0 +1,59 @@
+# ---- OS / 编辑器 ----
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+*.iml
+
+# ---- Go 后端 ----
+backend/bin/
+backend/*.exe
+*.test
+*.out
+*.prof
+
+# ---- Vue3 管理后台 ----
+web-admin/node_modules/
+web-admin/dist/
+web-admin/.env.local
+web-admin/.env.*.local
+
+# ---- Android 终端 ----
+.gradle/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/captures/
+android/*.iml
+*.apk
+*.aab
+*.keystore
+!*.keystore.example
+# release 签名 keystore 入库（开源仓库，密码通过环境变量管理，不提交）
+!android/app/release.keystore
+
+# ---- 运行时数据（volume 持久化，不入库）----
+logs/
+assets/
+*.log
+
+# ---- 环境变量 / 密钥 ----
+.env
+.env.*
+!.env.example
+compose/.env
+android/.env
+
+# ---- AI / local assistant files ----
+.claude/
+CLAUDE.md
+
+
+# ---- 本地文档不纳入 Git 管理 ----
+docs/
+
+# ---- 本地脚本不纳入 Git 管理 ----
+scripts/

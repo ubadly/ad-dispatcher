@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 输入框选中态：只画橙色边框，不改变深色背景 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/bg_panel" />
+    <stroke android:color="@color/focus_border" android:width="2dp" />
+    <corners android:radius="8dp" />
+</shape>

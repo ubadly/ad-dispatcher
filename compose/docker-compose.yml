@@ -1,0 +1,79 @@
+# ad-dispatcher 部署编排
+# 容器命名由顶层 name 决定：ad-dispatcher-<service>-1（不再依赖目录名 compose-*）
+# 说明：本套编排不内置 MQTT broker。后端通过后台「系统配置 → MQTT」或下方 MQTT_BROKER
+# 连接外部/云端 broker（settings 表中的 mqtt 配置优先级更高）。
+name: ad-dispatcher
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-ad_dispatcher}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-ad_dispatcher}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - adnet
+
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    environment:
+      ADDR: ":8080"
+      DB_URL: "postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-ad_dispatcher}?sslmode=disable"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_DIR: "/app/logs"
+      DEVICE_LOG_DIR: "/app/device-logs"
+      ASSET_DIR: "/app/assets"
+      MIGRATIONS_DIR: "/app/migrations"
+      # Secrets are mandatory; never fall back to public placeholder values.
+      DEVICE_SECRET: ${DEVICE_SECRET:?DEVICE_SECRET must be set in compose/.env}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in compose/.env}
+      DEFAULT_ADMIN: ${DEFAULT_ADMIN:-admin}
+      DEFAULT_PASSWORD: ${DEFAULT_PASSWORD:-admin123}
+      JWT_EXPIRE: "86400"
+      SIGN_TTL: "300"
+      # 未使用内置 broker：留空则由 settings.mqtt（后台配置）决定实际连接地址。
+      # 如需固定用环境变量兜底，可在 compose/.env 里设置 MQTT_BROKER / MQTT_PORT。
+      MQTT_BROKER: ${MQTT_BROKER:-}
+      MQTT_PORT: ${MQTT_PORT:-1883}
+    volumes:
+      - assets_data:/app/assets
+      - logs_data:/app/logs
+      - device_logs_data:/app/device-logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - adnet
+
+  nginx:
+    build: ../web-admin
+    restart: unless-stopped
+    # 宿主机端口由 HTTP_PORT 控制（默认 80）。
+    # - 80 空闲：直接用 http://<IP>/ 访问
+    # - 80 被占用 / 走内网穿透：在 compose/.env 里设 HTTP_PORT=28080（或你映射的端口）
+    # - 正式环境用反代：设成任意内网端口，由宿主机 nginx 按域名转发过来
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    depends_on:
+      - backend
+    networks:
+      - adnet
+
+volumes:
+  pg_data:
+  assets_data:
+  logs_data:
+  device_logs_data:
+
+networks:
+  adnet:
+    driver: bridge

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">广告播控终端</string>
+    <string name="boot_start_guide">设备 ROM 拦截了开机自启，请在系统设置中允许本应用开机启动。</string>
+</resources>

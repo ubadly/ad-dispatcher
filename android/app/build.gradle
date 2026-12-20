@@ -1,0 +1,111 @@
+apply plugin: 'com.android.application'
+
+// 读取 .env 文件（项目根目录，不入 git），构建时自动加载配置。
+// 优先级：.env 文件 > 环境变量 > fallback 默认值。
+def env = new HashMap<String, String>()
+def envFile = new File(rootProject.projectDir, '.env')
+if (envFile.exists()) {
+    envFile.eachLine { line ->
+        line = line.trim()
+        if (line.isEmpty() || line.startsWith('#')) return
+        def idx = line.indexOf('=')
+        if (idx > 0) {
+            def key = line.substring(0, idx).trim()
+            def value = line.substring(idx + 1).trim()
+            // 去掉引号
+            if (value.startsWith('"') && value.endsWith('"')) value = value.substring(1, value.length() - 1)
+            if (value.startsWith("'") && value.endsWith("'")) value = value.substring(1, value.length() - 1)
+            env[key] = value
+        }
+    }
+}
+
+def getConfig = { String key, String fallback ->
+    return env[key] ?: System.getenv(key) ?: fallback
+}
+
+// 所有构建类型统一由环境变量控制；开发/生产都可以显式选择 true 或 false。
+def requireHttps = getConfig('REQUIRE_HTTPS', 'false').toBoolean()
+// 默认后端地址：构建时从 .env / 环境变量 DEFAULT_BASE_URL 读取，未设置时用本地开发地址。
+def defaultBaseUrl = getConfig('DEFAULT_BASE_URL', 'http://192.168.1.100:8080')
+
+// Release 签名：keystore 文件在仓库中，密码从 .env / 环境变量读取（不提交明文密码）。
+def keystorePass = getConfig('KEYSTORE_PASSWORD', '')
+def keystoreAlias = getConfig('KEYSTORE_ALIAS', 'addispatcher')
+
+// 这是电视播控终端：收到策略/遥控命令时需要从后台回到播放页。
+// 可通过 .env / 环境变量 CAN_BACKGROUND_LAUNCH=false 显式关闭。
+def canBackgroundLaunch = getConfig('CAN_BACKGROUND_LAUNCH', 'true').toBoolean()
+
+android {
+    namespace 'com.addispatcher.tv'
+    compileSdk 34
+
+    signingConfigs {
+        release {
+            storeFile file('release.keystore')
+            storePassword keystorePass
+            keyAlias keystoreAlias
+            keyPassword keystorePass
+        }
+    }
+
+    defaultConfig {
+        manifestPlaceholders = [allowCleartextTraffic: !requireHttps]
+        applicationId "com.addispatcher.tv"
+        minSdk 19
+        // Android 15/16 的 AOSP 安装策略要求 target >= 24；
+        // 保持 24 而不继续抬高，避免引入 target 26+ 的未知来源安装等新规则。
+        targetSdk 24
+        versionCode 19
+        versionName "1.0.0"
+        buildConfigField "String", "DEFAULT_BASE_URL", "\"${defaultBaseUrl}\""
+        buildConfigField "boolean", "REQUIRE_HTTPS", String.valueOf(requireHttps)
+        buildConfigField "boolean", "CAN_BACKGROUND_LAUNCH", String.valueOf(canBackgroundLaunch)
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // 仅在提供了签名密码时才启用签名（否则 release 构建会跳过签名）。
+            if (keystorePass) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    // 正式包命名：ad_dispatcher_<versionName>.apk
+    android.applicationVariants.all { variant ->
+        if (variant.name == 'release') {
+            variant.outputs.all { output ->
+                outputFileName = "ad_dispatcher_${variant.versionName}.apk"
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+
+    // 纯 Java，不用 AndroidX / Kotlin；系统控件 + 兼容库。
+    lintOptions {
+        abortOnError false
+        // targetSdk 24 满足 Android 15/16 安装要求，同时仅启用 Android 7 的 FileProvider 约束，
+        // 不会启用 target 26+ 的 unknown sources / 后台限制等新规则。
+        disable 'ExpiredTargetSdkVersion'
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    implementation 'com.squareup.okhttp3:okhttp:3.12.12'
+    implementation 'com.squareup.okhttp3:logging-interceptor:3.12.12'
+    implementation 'org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5'
+    implementation 'com.google.code.gson:gson:2.8.9'
+}
