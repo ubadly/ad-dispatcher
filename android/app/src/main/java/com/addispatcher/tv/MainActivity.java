@@ -276,7 +276,7 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
             long latency = System.currentTimeMillis() - start;
             DebugStatus.apiLatencyMs = latency;
             DebugStatus.lastBootstrapMs = System.currentTimeMillis();
-            if (r == null) {
+            if (r == null || !r.serverReachable) {
                 // bootstrap 失败（服务器/MQTT 连不上）：加载本地缓存策略兜底播放。
                 DebugStatus.apiStatus = "失败";
                 handler.post(this::updateConnectionStatus);
@@ -1525,11 +1525,19 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
                             runOnUiThread(MainActivity.this::updateConnectionStatus);
                             DebugStatus.apiError = "";
                             DebugStatus.lastBootstrapMs = System.currentTimeMillis();
-                            // 素材域名可能与 MQTT 一起被改，同步更新。
-                                            // 配置有变化时：确保 MQTT 服务在运行，再按指纹决定是否重连。
                             handler.post(() -> {
                                 startService(new Intent(MainActivity.this, MqttService.class));
                                 MqttService.onConfigUpdated();
+                                if (!r.deviceAuthorized) {
+                                    // 网络和服务器都正常，但设备未授权/已被移除：
+                                    // 立即清空旧策略和素材保护集，不允许继续播放历史缓存。
+                                    pendingReview = r.deviceStatus == 0;
+                                    stopPlaybackAndClearLocal();
+                                    boolean disabled = r.deviceStatus == 2 || r.deviceStatus == 3;
+                                    showNoContent(disabled ? "设备已被取消授权" : "设备尚未通过审核",
+                                            disabled ? "已禁用" : "待审核");
+                                    startStatusPolling();
+                                }
                             });
                         }
                     } catch (Exception e) {

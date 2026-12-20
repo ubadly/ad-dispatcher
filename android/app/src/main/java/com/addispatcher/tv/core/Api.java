@@ -21,6 +21,9 @@ public final class Api {
     /** bootstrap 返回结果。 */
     public static class BootstrapResult {
         public String planStatus = "new";   // unchanged | changed | new
+        public boolean serverReachable = false;
+        public boolean deviceAuthorized = false;
+        public int deviceStatus = -1;
         public JsonObject plan;             // 策略（changed/new 时）
         public JsonObject mqtt = new JsonObject();
         public JsonObject cache = new JsonObject();
@@ -64,10 +67,20 @@ public final class Api {
             String resp = HttpClient.post(Config.baseUrl + "/api/device/bootstrap", sn, body.toString());
             JsonObject obj = JsonParser.parseString(resp).getAsJsonObject();
             if (obj.get("code").getAsInt() != 200) return r;
+            r.serverReachable = true;
             JsonObject data = obj.getAsJsonObject("data");
             r.planStatus = data.has("plan_status") && !data.get("plan_status").isJsonNull()
                     ? data.get("plan_status").getAsString() : "new";
+            r.deviceAuthorized = data.has("device_authorized")
+                    ? data.get("device_authorized").getAsBoolean()
+                    : !("pending".equals(r.planStatus) || "disabled".equals(r.planStatus));
             if (data.has("plan") && !data.get("plan").isJsonNull()) r.plan = data.getAsJsonObject("plan");
+            if (data.has("device_authorized") && !data.get("device_authorized").isJsonNull()) {
+                r.deviceAuthorized = data.get("device_authorized").getAsBoolean();
+            }
+            if (data.has("device_status") && !data.get("device_status").isJsonNull()) {
+                r.deviceStatus = data.get("device_status").getAsInt();
+            }
             if (data.has("mqtt")) r.mqtt = data.getAsJsonObject("mqtt");
             if (data.has("cache")) r.cache = data.getAsJsonObject("cache");
             if (data.has("heartbeat_interval") && !data.get("heartbeat_interval").isJsonNull())
@@ -128,7 +141,14 @@ public final class Api {
             String resp = HttpClient.get(Config.baseUrl + "/api/device/config", sn);
             JsonObject obj = JsonParser.parseString(resp).getAsJsonObject();
             if (obj.get("code").getAsInt() != 200) return null;
+            r.serverReachable = true;
             JsonObject data = obj.getAsJsonObject("data");
+            if (data.has("device_authorized") && !data.get("device_authorized").isJsonNull()) {
+                r.deviceAuthorized = data.get("device_authorized").getAsBoolean();
+            }
+            if (data.has("device_status") && !data.get("device_status").isJsonNull()) {
+                r.deviceStatus = data.get("device_status").getAsInt();
+            }
             if (data.has("mqtt")) r.mqtt = data.getAsJsonObject("mqtt");
             if (data.has("cache")) r.cache = data.getAsJsonObject("cache");
             if (data.has("heartbeat_interval") && !data.get("heartbeat_interval").isJsonNull())
@@ -158,15 +178,21 @@ public final class Api {
             Config.saveCloudDeviceName(null, r.deviceName);
         }
         if (r.mqtt != null) {
-            // broker 为空时保留原值，避免一次异常响应把可用配置清空。
-            String broker = str(r.mqtt, "broker", "");
-            if (!broker.isEmpty()) Config.mqttBroker = broker;
-            int port = intv(r.mqtt, "port", 0);
-            if (port > 0) Config.mqttPort = port;
-            Config.mqttUsername = str(r.mqtt, "username", "");
-            Config.mqttPassword = str(r.mqtt, "password", "");
-            Config.mqttClientPrefix = str(r.mqtt, "client_prefix", "ad-");
-            Config.mqttUseTLS = boolv(r.mqtt, "use_tls", false);
+            if (r.mqtt.entrySet().isEmpty()) {
+                // 后端明确返回空 MQTT 配置（待审核/禁用/未授权）：断开旧连接，
+                // 防止重置服务器后旧设备仍保持 MQTT 在线并继续接收命令。
+                Config.clearMqtt();
+            } else {
+                // broker 为空时保留原值，避免一次异常响应把可用配置清空。
+                String broker = str(r.mqtt, "broker", "");
+                if (!broker.isEmpty()) Config.mqttBroker = broker;
+                int port = intv(r.mqtt, "port", 0);
+                if (port > 0) Config.mqttPort = port;
+                Config.mqttUsername = str(r.mqtt, "username", "");
+                Config.mqttPassword = str(r.mqtt, "password", "");
+                Config.mqttClientPrefix = str(r.mqtt, "client_prefix", "ad-");
+                Config.mqttUseTLS = boolv(r.mqtt, "use_tls", false);
+            }
         }
         if (r.cache != null) {
             Config.maxCacheSize = longv(r.cache, "max_cache_size", Config.maxCacheSize);

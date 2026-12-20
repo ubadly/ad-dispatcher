@@ -178,6 +178,8 @@ func (h *DeviceHandler) Bootstrap(w http.ResponseWriter, r *http.Request) {
 		"default_scale_mode":           scaleCfg,
 		"default_rotation":             defaultRotation,
 		"default_transition":           transitionCfg,
+		"device_authorized":            status == model.DeviceManaged,
+		"device_status":                status,
 		"time":                         timeNowUnix(),
 	}
 
@@ -489,6 +491,8 @@ func (h *DeviceHandler) Config(w http.ResponseWriter, r *http.Request) {
 		"default_scale_mode":           scaleCfg,
 		"default_rotation":             defaultRotation,
 		"default_transition":           transitionCfg,
+		"device_authorized":            status == model.DeviceManaged,
+		"device_status":                status,
 		"time":                         timeNowUnix(),
 	}, traceID)
 }
