@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.addispatcher.tv.preview.PreviewControllerTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-20T08:06:41" hostname="JSM-KAIXIN" time="0.645">
+  <properties/>
+  <testcase name="startReplacesPreviousSession" classname="com.addispatcher.tv.preview.PreviewControllerTest" time="0.015"/>
+  <testcase name="captureNowIgnoredWhenStopped" classname="com.addispatcher.tv.preview.PreviewControllerTest" time="0.001"/>
+  <testcase name="startSchedulesPeriodicCaptureAndUploads" classname="com.addispatcher.tv.preview.PreviewControllerTest" time="0.002"/>
+  <testcase name="stopCancelsPendingCaptures" classname="com.addispatcher.tv.preview.PreviewControllerTest" time="0.0"/>
+  <testcase name="sessionChangedDuringCaptureDropsStaleFrame" classname="com.addispatcher.tv.preview.PreviewControllerTest" time="0.204"/>
+  <testcase name="frameCapturedAfterStopIsDropped" classname="com.addispatcher.tv.preview.PreviewControllerTest" time="0.205"/>
+  <testcase name="stopIsIdempotent" classname="com.addispatcher.tv.preview.PreviewControllerTest" time="0.0"/>
+  <testcase name="oversizedFrameIsDroppedBeforeUpload" classname="com.addispatcher.tv.preview.PreviewControllerTest" time="0.216"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

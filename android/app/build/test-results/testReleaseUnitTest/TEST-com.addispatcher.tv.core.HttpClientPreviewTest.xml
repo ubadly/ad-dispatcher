@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.addispatcher.tv.core.HttpClientPreviewTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-20T08:06:44" hostname="JSM-KAIXIN" time="0.117">
+  <properties/>
+  <testcase name="sha256HexBytesMatchesStringForAscii" classname="com.addispatcher.tv.core.HttpClientPreviewTest" time="0.114"/>
+  <testcase name="frameLengthGuardAcceptsUpToLimit" classname="com.addispatcher.tv.core.HttpClientPreviewTest" time="0.001"/>
+  <testcase name="sha256HexMatchesKnownVector" classname="com.addispatcher.tv.core.HttpClientPreviewTest" time="0.002"/>
+  <testcase name="frameLengthGuardRejectsNullEmptyAndOversized" classname="com.addispatcher.tv.core.HttpClientPreviewTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

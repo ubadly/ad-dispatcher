@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.addispatcher.tv.core.PreviewCommandTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-20T08:06:41" hostname="JSM-KAIXIN" time="0.018">
+  <properties/>
+  <testcase name="parsesStartInvalidJsonToDefaults" classname="com.addispatcher.tv.core.PreviewCommandTest" time="0.015"/>
+  <testcase name="parseNowReturnsSessionId" classname="com.addispatcher.tv.core.PreviewCommandTest" time="0.001"/>
+  <testcase name="exposesCommandTypeConstants" classname="com.addispatcher.tv.core.PreviewCommandTest" time="0.0"/>
+  <testcase name="parsesStartNonStringSessionIdToDefault" classname="com.addispatcher.tv.core.PreviewCommandTest" time="0.001"/>
+  <testcase name="parsesStartClampsOutOfRangeValues" classname="com.addispatcher.tv.core.PreviewCommandTest" time="0.0"/>
+  <testcase name="parseStopAndNowNonStringSessionIdToEmpty" classname="com.addispatcher.tv.core.PreviewCommandTest" time="0.0"/>
+  <testcase name="parsesStartMissingFieldsToDefaults" classname="com.addispatcher.tv.core.PreviewCommandTest" time="0.0"/>
+  <testcase name="parsesStartOptionsWithDefaults" classname="com.addispatcher.tv.core.PreviewCommandTest" time="0.001"/>
+  <testcase name="parseStopReturnsSessionId" classname="com.addispatcher.tv.core.PreviewCommandTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

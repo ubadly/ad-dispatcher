@@ -1,0 +1,22 @@
+<libraries>
+  <library
+      name="com.squareup.okhttp3:logging-interceptor:3.12.12@jar"
+      jars="C:\Users\Administrator\.gradle\caches\modules-2\files-2.1\com.squareup.okhttp3\logging-interceptor\3.12.12\d952189f6abb148ff72aab246aa8c28cf99b469f\logging-interceptor-3.12.12.jar"
+      resolved="com.squareup.okhttp3:logging-interceptor:3.12.12"/>
+  <library
+      name="com.squareup.okhttp3:okhttp:3.12.12@jar"
+      jars="C:\Users\Administrator\.gradle\caches\modules-2\files-2.1\com.squareup.okhttp3\okhttp\3.12.12\d3e1ce1d2b3119adf270b2d00d947beb03fe3321\okhttp-3.12.12.jar"
+      resolved="com.squareup.okhttp3:okhttp:3.12.12"/>
+  <library
+      name="org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5@jar"
+      jars="C:\Users\Administrator\.gradle\caches\modules-2\files-2.1\org.eclipse.paho\org.eclipse.paho.client.mqttv3\1.2.5\1546cfc794449c39ad569853843a930104fdc297\org.eclipse.paho.client.mqttv3-1.2.5.jar"
+      resolved="org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5"/>
+  <library
+      name="com.google.code.gson:gson:2.8.9@jar"
+      jars="C:\Users\Administrator\.gradle\caches\modules-2\files-2.1\com.google.code.gson\gson\2.8.9\8a432c1d6825781e21a02db2e2c33c5fde2833b9\gson-2.8.9.jar"
+      resolved="com.google.code.gson:gson:2.8.9"/>
+  <library
+      name="com.squareup.okio:okio:1.15.0@jar"
+      jars="C:\Users\Administrator\.gradle\caches\modules-2\files-2.1\com.squareup.okio\okio\1.15.0\bc28b5a964c8f5721eb58ee3f3c47a9bcbf4f4d8\okio-1.15.0.jar"
+      resolved="com.squareup.okio:okio:1.15.0"/>
+</libraries>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 设置页按钮背景：原生 focus 高亮 selector。
+     遥控焦点由系统 state_focused 驱动（无 Java 状态同步，touch mode 天然兼容），
+     触摸按压走 state_pressed。颜色沿用项目深色 TV 风格（bg_focus 蓝 / bg_card 底）。 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 按压（触摸/遥控确认瞬间） -->
+    <item android:state_pressed="true">
+        <shape>
+            <solid android:color="#2B3B52" />
+            <corners android:radius="14dp" />
+            <stroke android:width="1dp" android:color="#3E5068" />
+        </shape>
+    </item>
+    <!-- 遥控/远程选中态：系统在 View 持有焦点时自动应用 -->
+    <item android:state_focused="true">
+        <shape>
+            <solid android:color="@color/accent" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+    <!-- 默认 -->
+    <item>
+        <shape>
+            <solid android:color="@color/bg_card" />
+            <corners android:radius="14dp" />
+            <stroke android:width="1dp" android:color="@color/divider" />
+        </shape>
+    </item>
+</selector>

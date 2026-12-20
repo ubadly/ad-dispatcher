@@ -1,0 +1,74 @@
+[
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/drawable_bg_badge.xml.flat",
+        "source": "com.addispatcher.tv.app-main-7:/drawable/bg_badge.xml"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/drawable_bg_card.xml.flat",
+        "source": "com.addispatcher.tv.app-main-7:/drawable/bg_card.xml"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/drawable_bg_btn_primary.xml.flat",
+        "source": "com.addispatcher.tv.app-main-7:/drawable/bg_btn_primary.xml"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/drawable_progress_play.xml.flat",
+        "source": "com.addispatcher.tv.app-main-7:/drawable/progress_play.xml"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/layout_dialog_update.xml.flat",
+        "source": "com.addispatcher.tv.app-main-7:/layout/dialog_update.xml"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/drawable_bg_btn_secondary_primary.xml.flat",
+        "source": "com.addispatcher.tv.app-main-7:/drawable/bg_btn_secondary_primary.xml"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/drawable_bg_btn_secondary.xml.flat",
+        "source": "com.addispatcher.tv.app-main-7:/drawable/bg_btn_secondary.xml"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/mipmap-xxxhdpi_ic_launcher.png.flat",
+        "source": "com.addispatcher.tv.app-main-7:/mipmap-xxxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/drawable_bg_btn_secondary_tv.xml.flat",
+        "source": "com.addispatcher.tv.app-main-7:/drawable/bg_btn_secondary_tv.xml"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/layout_activity_main.xml.flat",
+        "source": "com.addispatcher.tv.app-main-7:/layout/activity_main.xml"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/mipmap-xxhdpi_ic_launcher.png.flat",
+        "source": "com.addispatcher.tv.app-main-7:/mipmap-xxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/drawable_bg_focus.xml.flat",
+        "source": "com.addispatcher.tv.app-main-7:/drawable/bg_focus.xml"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/layout_activity_settings.xml.flat",
+        "source": "com.addispatcher.tv.app-main-7:/layout/activity_settings.xml"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/mipmap-hdpi_ic_launcher.png.flat",
+        "source": "com.addispatcher.tv.app-main-7:/mipmap-hdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/mipmap-xhdpi_ic_launcher.png.flat",
+        "source": "com.addispatcher.tv.app-main-7:/mipmap-xhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/drawable_bg_input_focus.xml.flat",
+        "source": "com.addispatcher.tv.app-main-7:/drawable/bg_input_focus.xml"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/mipmap-mdpi_ic_launcher.png.flat",
+        "source": "com.addispatcher.tv.app-main-7:/mipmap-mdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.addispatcher.tv.app-merged_res-5:/drawable_bg_panel.xml.flat",
+        "source": "com.addispatcher.tv.app-main-7:/drawable/bg_panel.xml"
+    }
+]

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.addispatcher.tv.core.TransitionTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-20T08:06:44" hostname="JSM-KAIXIN" time="0.001">
+  <properties/>
+  <testcase name="durationClamped" classname="com.addispatcher.tv.core.TransitionTest" time="0.0"/>
+  <testcase name="invalidModesRejected" classname="com.addispatcher.tv.core.TransitionTest" time="0.001"/>
+  <testcase name="validModesAccepted" classname="com.addispatcher.tv.core.TransitionTest" time="0.0"/>
+  <testcase name="resolvePriorityItemOverDeviceOverSlotOverGlobal" classname="com.addispatcher.tv.core.TransitionTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

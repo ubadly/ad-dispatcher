@@ -1,0 +1,1 @@
+import{h as c}from"./http-D7Ujccr3.js";async function d(n,a=3e3,r=250){const i=Date.now()+a,t={done:!1,ok:!1,error:""};for(;Date.now()<i;){try{const o=await c.get(`/api/admin/commands/${n}/ack`),e=(o==null?void 0:o.data)||t;if(e.done)return{done:!!e.done,ok:!!e.ok,error:e.error||""}}catch{}await new Promise(o=>setTimeout(o,r))}return t}export{d as p};

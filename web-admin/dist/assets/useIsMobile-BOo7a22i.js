@@ -1,0 +1,1 @@
+import{m as o,n as i,j as s}from"./index-CeaCFD5N.js";function t(){const n=s(!1),e=()=>{n.value=window.innerWidth<768};return o(()=>{e(),window.addEventListener("resize",e)}),i(()=>{window.removeEventListener("resize",e)}),{isMobile:n}}export{t as u};

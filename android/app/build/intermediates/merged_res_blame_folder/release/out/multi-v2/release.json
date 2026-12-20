@@ -1,0 +1,62 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.addispatcher.tv.app-merged_res-5:/values_values.arsc.flat",
+            "map": [
+                {
+                    "source": "D:\\work\\ad-dispatcher\\android\\app\\src\\main\\res\\values\\colors.xml",
+                    "from": {
+                        "startLines": "6,7,5,3,4,15,12,8,14,13,11,9,10",
+                        "startColumns": "4,4,4,4,4,4,4,4,4,4,4,4,4",
+                        "startOffsets": "213,255,170,83,126,622,494,302,579,537,448,350,398",
+                        "endColumns": "40,45,41,41,42,40,41,46,41,40,44,46,48",
+                        "endOffsets": "249,296,207,120,164,658,531,344,616,573,488,392,442"
+                    },
+                    "to": {
+                        "startLines": "2,3,4,5,6,7,8,9,10,11,12,13,14",
+                        "startColumns": "4,4,4,4,4,4,4,4,4,4,4,4,4",
+                        "startOffsets": "55,96,142,184,226,269,310,352,399,441,482,527,574",
+                        "endColumns": "40,45,41,41,42,40,41,46,41,40,44,46,48",
+                        "endOffsets": "91,137,179,221,264,305,347,394,436,477,522,569,618"
+                    }
+                },
+                {
+                    "source": "D:\\work\\ad-dispatcher\\android\\app\\src\\main\\res\\values\\styles.xml",
+                    "from": {
+                        "startLines": "3,8",
+                        "startColumns": "4,4",
+                        "startOffsets": "100,335",
+                        "endLines": "6,11",
+                        "endColumns": "12,12",
+                        "endOffsets": "327,508"
+                    },
+                    "to": {
+                        "startLines": "17,21",
+                        "startColumns": "4,4",
+                        "startOffsets": "745,974",
+                        "endLines": "20,24",
+                        "endColumns": "12,12",
+                        "endOffsets": "969,1104"
+                    }
+                },
+                {
+                    "source": "D:\\work\\ad-dispatcher\\android\\app\\src\\main\\res\\values\\strings.xml",
+                    "from": {
+                        "startLines": "2,3",
+                        "startColumns": "4,4",
+                        "startOffsets": "57,102",
+                        "endColumns": "43,77",
+                        "endOffsets": "96,175"
+                    },
+                    "to": {
+                        "startLines": "15,16",
+                        "startColumns": "4,4",
+                        "startOffsets": "623,667",
+                        "endColumns": "43,77",
+                        "endOffsets": "662,740"
+                    }
+                }
+            ]
+        }
+    ]
+}

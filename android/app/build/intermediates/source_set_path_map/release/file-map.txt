@@ -1,0 +1,8 @@
+com.addispatcher.tv.app-pngs-0 D:\work\ad-dispatcher\android\app\build\generated\res\pngs\release
+com.addispatcher.tv.app-resValues-1 D:\work\ad-dispatcher\android\app\build\generated\res\resValues\release
+com.addispatcher.tv.app-rs-2 D:\work\ad-dispatcher\android\app\build\generated\res\rs\release
+com.addispatcher.tv.app-packageReleaseResources-3 D:\work\ad-dispatcher\android\app\build\intermediates\incremental\release\packageReleaseResources\merged.dir
+com.addispatcher.tv.app-packageReleaseResources-4 D:\work\ad-dispatcher\android\app\build\intermediates\incremental\release\packageReleaseResources\stripped.dir
+com.addispatcher.tv.app-merged_res-5 D:\work\ad-dispatcher\android\app\build\intermediates\merged_res\release
+com.addispatcher.tv.app-main-6 D:\work\ad-dispatcher\android\app\src\main\res
+com.addispatcher.tv.app-release-7 D:\work\ad-dispatcher\android\app\src\release\res

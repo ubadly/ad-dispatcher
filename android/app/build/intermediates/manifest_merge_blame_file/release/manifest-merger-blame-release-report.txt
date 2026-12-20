@@ -1,0 +1,177 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.addispatcher.tv"
+4    android:versionCode="19"
+5    android:versionName="1.0.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="19"
+8-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml
+9        android:targetSdkVersion="24" />
+9-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml
+10
+11    <!-- 网络 -->
+12    <uses-permission android:name="android.permission.INTERNET" />
+12-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:6:5-67
+12-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:6:22-64
+13    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+13-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:7:5-79
+13-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:7:22-76
+14    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+14-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:8:5-76
+14-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:8:22-73
+15    <!-- 远程音量控制：调整系统媒体音量（普通权限，安装即授予） -->
+16    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+16-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:10:5-80
+16-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:10:22-77
+17    <!-- 开机自启 -->
+18    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+18-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:12:5-81
+18-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:12:22-78
+19    <!-- 安装 APK（Android 4.4 全局未知来源） -->
+20    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+20-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:14:5-83
+20-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:14:22-80
+21    <!-- 守护服务检测任务栈，用于判断主界面是否被系统回收后自动拉起 -->
+22    <uses-permission android:name="android.permission.GET_TASKS" />
+22-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:16:5-68
+22-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:16:22-65
+23    <!-- MQTT 长连接前台服务：避免 Android 8+ 切后台后回收连接服务 -->
+24    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+24-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:18:5-77
+24-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:18:22-74
+25
+26    <application
+27        android:allowBackup="false"
+27-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:21:9-36
+28        android:icon="@mipmap/ic_launcher"
+28-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:22:9-43
+29        android:label="@string/app_name"
+29-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:23:9-41
+30        android:theme="@style/AppTheme"
+30-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:24:9-40
+31        android:usesCleartextTraffic="true" >
+31-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:25:9-64
+32
+33        <!-- 主界面：全屏 TV 播放 -->
+34        <activity
+34-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:28:9-48:20
+35            android:name="com.addispatcher.tv.MainActivity"
+35-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:29:13-41
+36            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
+36-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:31:13-113
+37            android:keepScreenOn="true"
+37-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:33:13-40
+38            android:launchMode="singleTask"
+38-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:32:13-44
+39            android:resizeableActivity="true"
+39-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:34:13-46
+40            android:screenOrientation="landscape" >
+40-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:30:13-50
+41
+42            <!--
+43                 声明支持任意宽高比，避免全面屏手机/电视两侧出现系统黑边。
+44                 targetSdk 22 较低时系统默认按 16:9 letterbox，这里显式打开全屏适配。
+45                 注意：max_aspect 是 Activity 级 meta-data，必须放在 activity 节点内。
+46            -->
+47            <meta-data
+47-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:38:13-40:39
+48                android:name="android.max_aspect"
+48-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:39:17-50
+49                android:value="2.4" />
+49-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:40:17-36
+50            <meta-data
+50-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:41:13-43:39
+51                android:name="android.max_aspect_ratio"
+51-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:42:17-56
+52                android:value="2.4" />
+52-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:43:17-36
+53
+54            <intent-filter>
+54-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:44:13-47:29
+55                <action android:name="android.intent.action.MAIN" />
+55-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:45:17-69
+55-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:45:25-66
+56
+57                <category android:name="android.intent.category.LAUNCHER" />
+57-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:46:17-77
+57-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:46:27-74
+58            </intent-filter>
+59        </activity>
+60
+61        <!-- 设置页 -->
+62        <activity
+62-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:51:9-55:116
+63            android:name="com.addispatcher.tv.SettingsActivity"
+63-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:52:13-45
+64            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
+64-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:55:13-113
+65            android:screenOrientation="unspecified"
+65-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:53:13-52
+66            android:theme="@style/SettingsTheme" />
+66-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:54:13-49
+67
+68        <provider
+69            android:name="com.addispatcher.tv.core.ApkFileProvider"
+69-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:58:13-49
+70            android:authorities="com.addispatcher.tv.fileprovider"
+70-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:59:13-64
+71            android:exported="false"
+71-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:60:13-37
+72            android:grantUriPermissions="true" />
+72-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:61:13-47
+73
+74        <!-- MQTT 长连接服务 -->
+75        <service
+75-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:64:9-78
+76            android:name="com.addispatcher.tv.mqtt.MqttService"
+76-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:64:18-50
+77            android:exported="false" />
+77-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:64:51-75
+78
+79        <!-- 守护服务（双服务互相拉活） -->
+80        <service
+80-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:67:9-79
+81            android:name="com.addispatcher.tv.core.GuardService"
+81-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:67:18-51
+82            android:exported="false" />
+82-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:67:52-76
+83
+84        <!-- 开机自启 -->
+85        <receiver
+85-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:70:9-75:20
+86            android:name="com.addispatcher.tv.core.BootReceiver"
+86-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:70:19-52
+87            android:exported="true" >
+87-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:70:53-76
+88            <intent-filter>
+88-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:71:13-74:29
+89                <action android:name="android.intent.action.BOOT_COMPLETED" />
+89-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:72:17-79
+89-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:72:25-76
+90                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+90-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:73:17-82
+90-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:73:25-79
+91            </intent-filter>
+92        </receiver>
+93
+94        <!-- 定时保活接收器 -->
+95        <receiver
+95-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:78:9-83:20
+96            android:name="com.addispatcher.tv.core.KeepAliveReceiver"
+96-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:78:19-57
+97            android:exported="true" >
+97-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:78:58-81
+98            <intent-filter>
+98-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:79:13-82:29
+99                <action android:name="android.intent.action.BOOT_COMPLETED" />
+99-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:72:17-79
+99-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:72:25-76
+100                <action android:name="com.addispatcher.tv.action.KEEP_ALIVE" />
+100-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:81:17-80
+100-->D:\work\ad-dispatcher\android\app\src\main\AndroidManifest.xml:81:25-77
+101            </intent-filter>
+102        </receiver>
+103    </application>
+104
+105</manifest>

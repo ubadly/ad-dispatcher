@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#3B82F6</color>
+    <color name="accent_dark">#2563EB</color>
+    <color name="bg_card">#1E2A3B</color>
+    <color name="bg_dark">#0E141F</color>
+    <color name="bg_panel">#16202E</color>
+    <color name="danger">#EF4444</color>
+    <color name="divider">#2A3648</color>
+    <color name="focus_border">#F59E0B</color>
+    <color name="offline">#64748B</color>
+    <color name="online">#22C55E</color>
+    <color name="text_muted">#64748B</color>
+    <color name="text_primary">#F1F5F9</color>
+    <color name="text_secondary">#94A3B8</color>
+    <string name="app_name">广告播控终端</string>
+    <string name="boot_start_guide">设备 ROM 拦截了开机自启，请在系统设置中允许本应用开机启动。</string>
+    <style name="AppTheme" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@color/bg_dark</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+    <style name="SettingsTheme" parent="AppTheme">
+        
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+</resources>
