@@ -62,12 +62,24 @@ public final class Api {
 
         try {
             String resp = HttpClient.post(Config.baseUrl + "/api/device/bootstrap", sn, body.toString());
-            JsonObject obj = JsonParser.parseString(resp).getAsJsonObject();
-            if (obj.get("code").getAsInt() != 200) return r;
-            JsonObject data = obj.getAsJsonObject("data");
-            r.planStatus = data.has("plan_status") && !data.get("plan_status").isJsonNull()
-                    ? data.get("plan_status").getAsString() : "new";
-            if (data.has("plan") && !data.get("plan").isJsonNull()) r.plan = data.getAsJsonObject("plan");
+            JsonObject data = successfulData(resp);
+            if (!data.has("plan_status") || !data.get("plan_status").isJsonPrimitive()
+                    || !data.getAsJsonPrimitive("plan_status").isString()) return null;
+            r.planStatus = data.get("plan_status").getAsString();
+            r.plan = data.has("plan") && !data.get("plan").isJsonNull() ? data.getAsJsonObject("plan") : null;
+            switch (r.planStatus) {
+                case "disabled":
+                case "pending":
+                case "no_plan":
+                case "unchanged":
+                    break;
+                case "changed":
+                case "new":
+                    if (r.plan == null) return null;
+                    break;
+                default:
+                    return null;
+            }
             if (data.has("mqtt")) r.mqtt = data.getAsJsonObject("mqtt");
             if (data.has("cache")) r.cache = data.getAsJsonObject("cache");
             if (data.has("heartbeat_interval") && !data.get("heartbeat_interval").isJsonNull())
@@ -93,8 +105,28 @@ public final class Api {
             applyConfig(r);
         } catch (Exception e) {
             Logs.e("bootstrap failed", e);
+            // 网络抖动、5xx、超时等都不是「禁用/无策略」的权威状态。
+            return null;
         }
         return r;
+    }
+
+    static JsonObject successfulData(String response) {
+        JsonObject envelope = JsonParser.parseString(response).getAsJsonObject();
+        JsonElement code = envelope.get("code");
+        JsonElement data = envelope.get("data");
+        if (code == null || !code.isJsonPrimitive() || !code.getAsJsonPrimitive().isNumber()
+                || code.getAsDouble() != 200 || data == null || !data.isJsonObject()) {
+            throw new IllegalArgumentException("invalid device API response");
+        }
+        return data.getAsJsonObject();
+    }
+
+    /** 只有明确的 plan:null 表示无策略；坏回包/错误状态必须保留正在播放的内容。 */
+    public static JsonObject readPlanResponse(String response) {
+        JsonElement plan = successfulData(response).get("plan");
+        if (plan == null) throw new IllegalArgumentException("missing plan in device API response");
+        return plan.isJsonNull() ? null : plan.getAsJsonObject();
     }
 
     /**

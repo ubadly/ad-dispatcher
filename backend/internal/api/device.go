@@ -160,7 +160,7 @@ func (h *DeviceHandler) Bootstrap(w http.ResponseWriter, r *http.Request) {
 	mqttCfg, cacheCfg, heartbeat, versionURL, scaleCfg, defaultRotation, idleReturnSeconds, transitionCfg := h.configPayload()
 
 	// 审核状态：待审核/禁用/移出不返回策略，也不返回 MQTT 连接参数。
-	status, _ := h.statusOf(req.SN)
+	status := devFull.Status
 	mqttCfg = mqttPayloadForStatus(mqttCfg, status)
 
 	deviceName := devFull.Name
@@ -204,7 +204,11 @@ func (h *DeviceHandler) Bootstrap(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 已管理：按 plan_hash 判断是否返回新策略。
-	plan := h.resolveActivePlan(ctx, devFull)
+	plan, err := h.resolveActivePlan(ctx, devFull)
+	if err != nil {
+		ServerError(w, "查询播放策略失败", traceID)
+		return
+	}
 	if plan == nil {
 		// 已审核但后台没有配置生效策略：终端应停止播放并显示「暂无广告策略」，
 		// 不能回退到旧缓存（否则后台清了策略设备还在播）。
@@ -238,7 +242,11 @@ func (h *DeviceHandler) Plan(w http.ResponseWriter, r *http.Request) {
 		Fail(w, 403, "设备未审核或已禁用", traceID)
 		return
 	}
-	plan := h.resolveActivePlan(ctx, dev)
+	plan, err := h.resolveActivePlan(ctx, dev)
+	if err != nil {
+		ServerError(w, "查询播放策略失败", traceID)
+		return
+	}
 	if plan == nil {
 		OK(w, map[string]any{"plan": nil}, traceID)
 		return
@@ -247,16 +255,16 @@ func (h *DeviceHandler) Plan(w http.ResponseWriter, r *http.Request) {
 }
 
 // resolveActivePlan 按优先级（单设备 > 分组 > 全局）取设备生效策略。
-func (h *DeviceHandler) resolveActivePlan(ctx context.Context, dev *model.Device) *model.Plan {
+func (h *DeviceHandler) resolveActivePlan(ctx context.Context, dev *model.Device) (*model.Plan, error) {
 	plans, err := h.App.Store.ResolvePlansForDevice(ctx, dev.ID, dev.GroupID)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	// plans 已按 单设备→分组→全局 顺序返回，取第一个。
 	if len(plans) == 0 {
-		return nil
+		return nil, nil
 	}
-	return &plans[0]
+	return &plans[0], nil
 }
 
 // Heartbeat 心跳上报。

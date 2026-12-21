@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 
@@ -45,9 +46,14 @@ public class MqttService extends Service {
         void onPlanNotify(String planHash);
     }
 
-    private static Listener listener;
-    private MqttClient client;
-    private Handler handler = new Handler(Looper.getMainLooper());
+    private static volatile Listener listener;
+    private volatile MqttClient client;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    // Paho 同步 API 的连接、订阅和 QoS 1 发布可能等待网络；必须串行放到工作线程。
+    private HandlerThread ioThread;
+    private Handler handler;
+    private volatile boolean destroyed;
+    private boolean retryPending;
     private int retryCount = 0;
     // 当前已连接使用的配置指纹：与最新配置一致时不重连，避免每 60 秒白白断线重连。
     private volatile String connectedFingerprint = "";
@@ -110,9 +116,8 @@ public class MqttService extends Service {
     /** 看门狗 runnable：连接不在「已连接」或「退避重试中」状态时强制重建。 */
     private final Runnable watchdog = new Runnable() {
         @Override public void run() {
-            if (instance == MqttService.this) {
-                checkConnectionHealth();
-            }
+            if (destroyed) return;
+            checkConnectionHealth();
             handler.postDelayed(this, WATCHDOG_INTERVAL_MS);
         }
     };
@@ -124,12 +129,10 @@ public class MqttService extends Service {
         boolean connected = client != null && client.isConnected();
         if (brokerEmpty) {
             // 没有任何可用配置：断开并等待下一次轮询。
-            if (connected) {
-                publishOnline(false);
-                try { client.disconnect(); } catch (Exception ignored) {}
-                client = null;
-            }
-            connectedFingerprint = "";
+            handler.removeCallbacks(connectRunnable);
+            retryPending = false;
+            closeClient(true);
+            lastAttemptFingerprint = "";
             return;
         }
         // 已连上且配置没变：不重连（这就是用户要的「一样就不要重新连接」）。
@@ -155,7 +158,6 @@ public class MqttService extends Service {
         boolean connected = client != null && client.isConnected();
         if (connected) return;
         // handler 里还有排队的 connect 任务 → 退避重试进行中，不要打断计时。
-        boolean retryPending = handler.hasCallbacks(connectRunnable);
         if (!retryPending) {
             Logs.w("mqtt watchdog: disconnected with no retry pending, reconnecting now");
             restartConnection();
@@ -168,7 +170,8 @@ public class MqttService extends Service {
     }
     /** report_now 回执前确认 MQTT 仍可发布。 */
     public boolean isConnectedForAck() {
-        return client != null && client.isConnected();
+        MqttClient current = client;
+        return current != null && current.isConnected();
     }
 
     /** MQTT 状态变化时通知主界面刷新右上角两行状态。 */
@@ -193,18 +196,24 @@ public class MqttService extends Service {
 
     /** 立即在服务线程内重建连接（配置变化 / 手动重连共用）。 */
     private void restartConnection() {
-        // 主动放弃旧连接前先声明离线，避免 broker 保留旧的 retained online 造成后台误判在线。
-        publishOnline(false);
-        handler.removeCallbacksAndMessages(null);
-        handler.postDelayed(watchdog, WATCHDOG_INTERVAL_MS);
-        if (client != null) {
-            try { client.disconnect(); } catch (Exception ignored) {}
-            client = null;
-        }
-        connectedFingerprint = "";
+        if (destroyed) return;
+        handler.removeCallbacks(connectRunnable);
+        retryPending = false;
+        closeClient(true);
         lastAttemptFingerprint = "";
         retryCount = 0;
-        handler.post(this::connect);
+        queueConnect(0L);
+    }
+
+    private void closeClient(boolean announceOffline) {
+        MqttClient old = client;
+        if (old != null && announceOffline) publishOnline(false);
+        client = null;
+        connectedFingerprint = "";
+        if (old != null) {
+            try { if (old.isConnected()) old.disconnect(1000L); } catch (Exception ignored) {}
+            try { old.close(); } catch (Exception ignored) {}
+        }
     }
 
     private static volatile boolean restartNeeded = false;
@@ -250,8 +259,11 @@ public class MqttService extends Service {
     public void onCreate() {
         super.onCreate();
         startMqttForeground();
+        ioThread = new HandlerThread("ad-mqtt-io");
+        ioThread.start();
+        handler = new Handler(ioThread.getLooper());
         instance = this;
-        handler.post(this::connect);
+        handler.post(() -> queueConnect(0L));
         // 连接看门狗：周期检测断线/僵死，无重试排队时立即重建。
         handler.postDelayed(watchdog, WATCHDOG_INTERVAL_MS);
     }
@@ -261,7 +273,7 @@ public class MqttService extends Service {
         if (restartNeeded) {
             restartNeeded = false;
             // 配置可能已变化，强制重建连接（会先撤销 onCreate 排的首次 connect）。
-            restartConnection();
+            handler.post(this::restartConnection);
         }
         return START_STICKY;
     }
@@ -277,18 +289,14 @@ public class MqttService extends Service {
     }
 
     private void connect() {
+        if (destroyed || isConnectedForAck()) return;
         String sn = SnGenerator.get(this);
         if (Config.mqttBroker == null || Config.mqttBroker.isEmpty()) {
             // 无 MQTT 配置时：不重试，等待 bootstrap 下发配置后由 reconnect() 触发连接。
             DebugStatus.mqttStatus = "未连接";
             notifyStatusChanged();
             DebugStatus.mqttError = "未配置 broker";
-            if (client != null) {
-                publishOnline(false);
-                try { client.disconnect(); } catch (Exception ignored) {}
-                client = null;
-            }
-            connectedFingerprint = "";
+            closeClient(true);
             retryCount = 0;
             return;
         }
@@ -307,8 +315,10 @@ public class MqttService extends Service {
             // clientId 用「型号 + 随机5字符」，便于在 broker 端区分多台设备。
             String clientId = buildClientId();
             String scheme = Config.mqttUseTLS ? "ssl://" : "tcp://";
-            client = new MqttClient(scheme + Config.mqttBroker + ":" + Config.mqttPort,
+            final MqttClient attempt = new MqttClient(scheme + Config.mqttBroker + ":" + Config.mqttPort,
                     clientId, new MemoryPersistence());
+            attempt.setTimeToWait(10_000L);
+            client = attempt;
             MqttConnectOptions opts = new MqttConnectOptions();
             opts.setCleanSession(true);
             opts.setAutomaticReconnect(false);
@@ -325,24 +335,25 @@ public class MqttService extends Service {
                 Logs.w("set will failed: " + e.getMessage());
             }
 
-            client.setCallback(new MqttCallback() {
+            attempt.setCallback(new MqttCallback() {
                 @Override public void connectionLost(Throwable cause) {
-                    Logs.w("mqtt lost: " + (cause != null ? cause.getMessage() : ""));
-                    DebugStatus.mqttStatus = "重连中";
-                    notifyStatusChanged();
-                    scheduleRetry();
+                    handler.post(() -> {
+                        if (destroyed || client != attempt) return;
+                        Logs.w("mqtt lost: " + (cause != null ? cause.getMessage() : ""));
+                        scheduleRetry();
+                    });
                 }
                 @Override public void messageArrived(String topic, MqttMessage message) {
-                    handleMessage(topic, new String(message.getPayload()));
+                    if (!destroyed && client == attempt) handleMessage(topic, new String(message.getPayload()));
                 }
                 @Override public void deliveryComplete(IMqttDeliveryToken token) {}
             });
-            client.connect(opts);
-            String sn2 = SnGenerator.get(MqttService.this);
-            client.subscribe("device/" + sn2 + "/notify", 1);
-            client.subscribe("device/" + sn2 + "/cmd", 1);
+            attempt.connect(opts);
+            if (destroyed) return;
+            attempt.subscribe("device/" + sn + "/notify", 1);
+            attempt.subscribe("device/" + sn + "/cmd", 1);
             retryCount = 0;
-            connectedFingerprint = configFingerprint();
+            connectedFingerprint = lastAttemptFingerprint;
             DebugStatus.mqttStatus = "已连接";
             notifyStatusChanged();
             DebugStatus.mqttError = "";
@@ -370,21 +381,8 @@ public class MqttService extends Service {
     /** 发布在线/离线声明（retained，broker 会保留最后一条，后台随时可读）。 */
     private void publishOnline(boolean online) {
         MqttClient c = client;
-        if (c == null) return;
-        if (!online && !c.isConnected()) {
-            // 断线场景先尽量重连发送 offline；broker 不可用时仍会由遗嘱兜底。
-            try {
-                MqttConnectOptions opts = new MqttConnectOptions();
-                opts.setCleanSession(true);
-                opts.setAutomaticReconnect(false);
-                opts.setConnectionTimeout(3);
-                opts.setKeepAliveInterval(30);
-                c.connect(opts);
-            } catch (Exception ignored) {
-                return;
-            }
-        }
-        if (!c.isConnected()) return;
+        // 非正常断网由 MQTT 遗嘱标记离线；不要为了发 offline 再发起一次同步连接。
+        if (c == null || !c.isConnected()) return;
         try {
             JsonObject obj = new JsonObject();
             obj.addProperty("online", online);
@@ -423,16 +421,16 @@ public class MqttService extends Service {
                 // 屏幕预览开始：解析参数（含缺省/钳制）后交给 PreviewController，不回执。
                 com.addispatcher.tv.core.PreviewCommand.StartOptions opts =
                         com.addispatcher.tv.core.PreviewCommand.parseStart(p.toString());
-                handler.post(() -> com.addispatcher.tv.preview.PreviewController.getInstance()
+                uiHandler.post(() -> com.addispatcher.tv.preview.PreviewController.getInstance()
                         .start(opts.sessionId, opts.intervalMs, opts.maxWidth, opts.quality));
             } else if (com.addispatcher.tv.core.PreviewCommand.TYPE_STOP.equals(type)) {
                 // 屏幕预览停止：解析会话 ID 后停止；空 ID/旧 stop 不再误杀新会话。
                 final String stopId = com.addispatcher.tv.core.PreviewCommand.parseStop(p.toString());
-                handler.post(() -> com.addispatcher.tv.preview.PreviewController.getInstance()
+                uiHandler.post(() -> com.addispatcher.tv.preview.PreviewController.getInstance()
                         .stopForSession(stopId));
             } else if (com.addispatcher.tv.core.PreviewCommand.TYPE_NOW.equals(type)) {
                 // 手动抓一帧：运行中才有效；不回执。
-                handler.post(() -> com.addispatcher.tv.preview.PreviewController.getInstance().captureNow());
+                uiHandler.post(() -> com.addispatcher.tv.preview.PreviewController.getInstance().captureNow());
             } else if ("plan_switch".equals(type)) {
                 AppForegroundLauncher.bringToFrontEventually(this);
                 if (listener != null) listener.onCommand(type, p, msgID);
@@ -466,24 +464,26 @@ public class MqttService extends Service {
     }
 
     private void scheduleRetry() {
-        // 如果连接已断但客户端对象还在，先清掉 retained online。
-        publishOnline(false);
-        if (client != null) {
-            try { client.disconnect(); } catch (Exception ignored) {}
-            client = null;
-        }
-        connectedFingerprint = "";
+        if (destroyed) return;
+        closeClient(false);
         retryCount++;
         DebugStatus.mqttRetryCount = retryCount;
         DebugStatus.mqttStatus = "重连中";
         notifyStatusChanged();
         long delay = Math.min(60000, 1000L * (1 << Math.min(retryCount, 6))); // 指数退避，封顶 60s
         Logs.w("mqtt retry in " + delay + "ms");
-        handler.postDelayed(connectRunnable, delay);
+        queueConnect(delay);
     }
 
-    /** 具名连接任务：看门狗用 handler.hasCallbacks 判断退避重试是否在排队。 */
-    private final Runnable connectRunnable = this::connect;
+    private void queueConnect(long delay) {
+        handler.removeCallbacks(connectRunnable);
+        retryPending = handler.postDelayed(connectRunnable, delay);
+    }
+
+    private final Runnable connectRunnable = () -> {
+        retryPending = false;
+        connect();
+    };
 
     /** 发送回执；保留旧签名，msg_id 为空时生成随机 ID。 */
     public void ack(String type, boolean ok, String error) {
@@ -492,7 +492,12 @@ public class MqttService extends Service {
 
     /** 发送回执，msg_id 必须与后台下发的指令一致。 */
     public void ack(String msgID, String type, boolean ok, String error) {
-        if (client == null || !client.isConnected()) return;
+        if (destroyed) return;
+        handler.post(() -> publishAck(msgID, type, ok, error));
+    }
+
+    private void publishAck(String msgID, String type, boolean ok, String error) {
+        if (destroyed || !isConnectedForAck()) return;
         try {
             String sn = SnGenerator.get(this);
             JsonObject obj = new JsonObject();
@@ -511,11 +516,12 @@ public class MqttService extends Service {
 
     @Override
     public void onDestroy() {
-        // 主动断开前发一条离线声明（遗嘱只在异常断线时触发，正常退出需要自己发）。
-        publishOnline(false);
-        try { if (client != null) client.disconnect(); } catch (Exception ignored) {}
-        instance = null;
+        destroyed = true;
+        if (instance == this) instance = null;
+        uiHandler.removeCallbacksAndMessages(null);
         handler.removeCallbacksAndMessages(null);
+        handler.post(() -> closeClient(true));
+        ioThread.quitSafely();
         stopForeground(true);
         super.onDestroy();
     }

@@ -34,6 +34,8 @@ final class TransitionAnimator {
     private final Host host;
     /** 旧画面快照；null 表示当前没有进行中的过渡。 */
     private ImageView snapshot;
+    private ImageView activeSnapshot;
+    private View enteringView;
     /** 进行中的动画轮次：每次 apply 自增，用于屏蔽旧动画的迟到结束回调。 */
     private int generation = 0;
 
@@ -139,7 +141,12 @@ final class TransitionAnimator {
         // 导致入场动画错加到快照上并覆盖掉离场动画（快照永不移除 → 黑屏锁死）。
         final View newView = newestChildExcluding(container, old);
         // 无快照（截图失败/首次播放）或无新视图：硬切，绝不做「从黑淡入」。
-        if (old == null || newView == null) return;
+        if (old == null || newView == null) {
+            removeSnapshot(old);
+            return;
+        }
+        activeSnapshot = old;
+        enteringView = newView;
 
         // 快照铺底（不透明、静止）；新视图在上层做覆盖动画。
         // 注意 addView(old) 会把快照放到最上层 —— 需要它在新视图之下，用索引 0 沉底。
@@ -152,17 +159,24 @@ final class TransitionAnimator {
                 : buildEnter(mode, durationMs, container);
         if (enter == null) {
             // 该模式没有入场动画（理论上不会发生）：立即摘快照硬切。
-            removeSnapshot(old);
+            cancelAll();
             return;
         }
+        final int configuredMs = durationMs;
         enter.setAnimationListener(new Animation.AnimationListener() {
-            @Override public void onAnimationStart(Animation a) {}
+            private long startedMs;
+            @Override public void onAnimationStart(Animation a) {
+                startedMs = android.os.SystemClock.uptimeMillis();
+            }
             @Override public void onAnimationRepeat(Animation a) {}
             @Override public void onAnimationEnd(Animation a) {
-                if (gen != generation) return; // 已被新一轮播放接管，幂等跳过。
+                if (gen != generation) return;
+                long elapsedMs = android.os.SystemClock.uptimeMillis() - startedMs;
+                com.addispatcher.tv.core.Logs.d("transition complete mode=" + mode
+                        + " configuredMs=" + configuredMs + " elapsedMs=" + elapsedMs);
                 container.post(() -> {
                     if (gen != generation) return;
-                    removeSnapshot(old);
+                    cancelAll();
                 });
             }
         });
@@ -189,7 +203,7 @@ final class TransitionAnimator {
     private Animation buildPush(String mode, int d, FrameLayout container, boolean old) {
         AnimationSet set = new AnimationSet(true);
         set.setDuration(d);
-        set.setInterpolator(new DecelerateInterpolator(2f));
+        set.setInterpolator(new DecelerateInterpolator());
         int dx = 0, dy = 0;
         if (com.addispatcher.tv.core.Transition.SLIDE_LEFT.equals(mode)) dx = 1;
         else if (com.addispatcher.tv.core.Transition.SLIDE_RIGHT.equals(mode)) dx = -1;
@@ -204,6 +218,9 @@ final class TransitionAnimator {
                         Animation.ABSOLUTE, 0, Animation.ABSOLUTE, -dy * h)
                 : new TranslateAnimation(Animation.ABSOLUTE, dx * w, Animation.ABSOLUTE, 0,
                         Animation.ABSOLUTE, dy * h, Animation.ABSOLUTE, 0);
+        // AnimationSet 的时长在部分 Android 4.4 ROM 上不会可靠地下传给子动画，
+        // 显式设置子动画时长，确保后台配置的 150–1000ms 真正作用于推屏过程。
+        t.setDuration(d);
         set.addAnimation(t);
         return set;
     }
@@ -212,20 +229,25 @@ final class TransitionAnimator {
     private Animation buildEnter(String mode, int d, FrameLayout container) {
         AnimationSet set = new AnimationSet(true);
         set.setDuration(d);
-        // 柔顺曲线：减速段更长（factor 2 相比默认 1 的收尾更缓），动效更顺滑不生硬。
-        set.setInterpolator(new DecelerateInterpolator(2f));
+        // 两层推屏使用同一缓动曲线，避免新画面和旧画面分离。
+        set.setInterpolator(new DecelerateInterpolator());
         if (com.addispatcher.tv.core.Transition.FADE.equals(mode)) {
             AlphaAnimation a = new AlphaAnimation(0f, 1f);
+            a.setDuration(d);
             a.setInterpolator(new com.addispatcher.tv.core.EaseOutInterpolator());
             set.addAnimation(a);
             return set;
         }
         if (com.addispatcher.tv.core.Transition.ZOOM.equals(mode)) {
-            set.addAnimation(new AlphaAnimation(0f, 1f));
-            set.addAnimation(new android.view.animation.ScaleAnimation(
+            AlphaAnimation a = new AlphaAnimation(0f, 1f);
+            a.setDuration(d);
+            set.addAnimation(a);
+            android.view.animation.ScaleAnimation scale = new android.view.animation.ScaleAnimation(
                     0.7f, 1f, 0.7f, 1f,
                     Animation.RELATIVE_TO_SELF, 0.5f,
-                    Animation.RELATIVE_TO_SELF, 0.5f));
+                    Animation.RELATIVE_TO_SELF, 0.5f);
+            scale.setDuration(d);
+            set.addAnimation(scale);
             return set;
         }
         int dx = 0, dy = 0;
@@ -242,6 +264,7 @@ final class TransitionAnimator {
                 Animation.ABSOLUTE, 0,
                 Animation.ABSOLUTE, dy * h,
                 Animation.ABSOLUTE, 0);
+        t.setDuration(d);
         set.addAnimation(t);
         return set;
     }
@@ -265,6 +288,10 @@ final class TransitionAnimator {
     /** 中断当前过渡（新的一次 play 开始时调用）。 */
     void cancelAll() {
         generation++;
+        if (enteringView != null) enteringView.clearAnimation();
+        enteringView = null;
+        removeSnapshot(activeSnapshot);
+        activeSnapshot = null;
         ImageView old = snapshot;
         snapshot = null;
         removeSnapshot(old);

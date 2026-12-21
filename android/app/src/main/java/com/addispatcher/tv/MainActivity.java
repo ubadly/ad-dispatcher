@@ -73,7 +73,11 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
     private final Runnable autoHideBars = this::hideBars;
 
     private Plan currentPlan;
-    private Plan.Slot currentSlot;
+    private volatile Plan.Slot currentSlot;
+    // 仅主线程访问：提前下载完成的时段，返回前台时可立即开始首播。
+    private Plan.Slot readySlot;
+    private boolean itemDownloadPending;
+    private File deferredItemFile;
     private int currentIndex = -1;
     private String sn;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -277,11 +281,12 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
             DebugStatus.apiLatencyMs = latency;
             DebugStatus.lastBootstrapMs = System.currentTimeMillis();
             if (r == null) {
-                // bootstrap 失败（服务器/MQTT 连不上）：加载本地缓存策略兜底播放。
+                // bootstrap 失败（网络/服务器短暂异常）：若已有策略，保持当前素材继续播放；
+                // 只有冷启动没有可播内容时才尝试本地缓存兜底，绝不把瞬时失败当成禁用。
                 DebugStatus.apiStatus = "失败";
                 handler.post(this::updateConnectionStatus);
-                DebugStatus.apiError = "bootstrap 失败";
-                handler.post(() -> fallbackToLocalPlan());
+                DebugStatus.apiError = "bootstrap 暂时不可用";
+                handler.post(this::fallbackToLocalPlan);
                 return;
             }
             handler.post(() -> {
@@ -319,6 +324,9 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
                     setStatus("在线");
                     // unchanged 时后端不返回 plan，但本地有完整策略缓存 + 素材缓存。
                     // 优先加载本地缓存策略，失败再拉取。
+                    if (currentPlan != null && !localHash.isEmpty() && localHash.equals(currentPlan.planHash)) {
+                        return; // 同一策略重新连上时不销毁正在播放的画面。
+                    }
                     JsonObject local = Plan.loadLocalPlan(cache.cacheDir());
                     if (local != null) {
                         applyPlan(Plan.parse(local), true);
@@ -326,19 +334,8 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
                         executor.execute(() -> {
                             try {
                                 String resp = com.addispatcher.tv.core.HttpClient.get(Config.baseUrl + "/api/device/plan", sn);
-                                JsonObject obj = com.google.gson.JsonParser.parseString(resp).getAsJsonObject();
-                                if (obj.get("code").getAsInt() == 200 && obj.getAsJsonObject("data").has("plan")) {
-                                    JsonObject p = obj.getAsJsonObject("data").getAsJsonObject("plan");
-                                    if (p != null && !p.isJsonNull()) {
-                                        Plan.saveLocalPlan(cache.cacheDir(), p);
-                                        handler.post(() -> applyPlan(Plan.parse(p), true));
-                                    } else {
-                                        handler.post(this::onNoPlanFromServer);
-                                    }
-                                } else {
-                                    // 接口正常但后端没有策略：说明后台不希望播放，不再回退旧缓存。
-                                    handler.post(this::onNoPlanFromServer);
-                                }
+                                JsonObject p = Api.readPlanResponse(resp);
+                                handler.post(() -> acceptPlanReply(p, true));
                             } catch (Exception e) {
                                 Logs.e("reload plan on unchanged failed", e);
                                 handler.post(this::fallbackToLocalPlan);
@@ -349,11 +346,8 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
                     DebugStatus.apiStatus = "已连接";
                     updateConnectionStatus();
                     DebugStatus.apiError = "";
-                    // 保存完整策略 JSON 供离线兜底。
-                    Plan.saveLocalPlan(cache.cacheDir(), r.plan);
-                    hideStatusLayer();
-                    applyPlan(Plan.parse(r.plan), false);
-                    setStatus("在线");
+                    acceptPlanReply(r.plan, false);
+                    if (currentPlan != null) setStatus("在线");
                 } else {
                     // 兜底：API 正常但既没状态也没策略，按「暂无播放策略」处理，不回退旧缓存。
                     DebugStatus.apiStatus = "已连接";
@@ -365,12 +359,28 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
         });
     }
 
+    private void acceptPlanReply(JsonObject plan, boolean fromCache) {
+        if (plan == null) {
+            onNoPlanFromServer();
+            return;
+        }
+        try {
+            Plan parsed = Plan.parse(plan);
+            if (parsed.planHash.isEmpty()) throw new IllegalArgumentException("missing plan_hash");
+            if (currentPlan != null && parsed.planHash.equals(currentPlan.planHash)) return;
+            Plan.saveLocalPlan(cache.cacheDir(), plan);
+            applyPlan(parsed, fromCache);
+        } catch (RuntimeException e) {
+            Logs.e("invalid plan payload, keep current playback", e);
+        }
+    }
+
     /** 停播并清空本地策略（用于未审核 / 无策略 / 被禁用等「不该播放」的状态）。 */
     private void stopPlaybackAndClearLocal() {
         Plan.clearLocal(cache.cacheDir());
         currentPlan = null;
         currentSlot = null;
-        currentIndex = -1;
+        resetSlotPlayback();
         activeSlotKey = "";
         protectedHashes.clear();
         downloadEpoch.incrementAndGet(); // 让在途下载失效
@@ -437,9 +447,8 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
             @Override public void run() {
                 String st = supplementalStatus;
                 // 无内容可播的状态都要轮询：待审核 / 已禁用 / 在线但当前没有生效策略。
-                boolean noContent = "待审核".equals(st) || "已禁用".equals(st)
-                        || ("在线".equals(st) && currentPlan == null);
-                if (noContent && DebugStatus.apiStatus.equals("已连接")) {
+                boolean noContent = "待审核".equals(st) || "已禁用".equals(st) || currentPlan == null;
+                if (noContent) {
                     Logs.i("status polling bootstrap, status=" + st);
                     bootstrap();
                 }
@@ -524,15 +533,23 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
         showStatusLayer(title, deviceName(), snLine());
     }
 
-    /** 服务器/MQTT 连不上时的兜底：加载本地缓存策略离线播放。 */
+    /** 服务器/MQTT 连不上时的兜底：保留当前播放，冷启动才加载本地缓存策略。 */
     private void fallbackToLocalPlan() {
+        // 网络短暂波动不能重置正在播放的策略，否则会先黑屏/提示错误，随后又恢复。
+        if (currentPlan != null) {
+            Logs.w("transient bootstrap failure, keep current playback");
+            return;
+        }
+        startStatusPolling();
+        if ("待审核".equals(supplementalStatus) || "已禁用".equals(supplementalStatus)) return;
         JsonObject local = Plan.loadLocalPlan(cache.cacheDir());
         if (local != null) {
             Logs.i("offline fallback: use local cached plan");
             hideStatusLayer();
-            applyPlan(Plan.parse(local), true);
+            Plan cachedPlan = Plan.parse(local);
+            applyPlan(cachedPlan, true);
             setStatus("离线播放");
-            tvTitle.setText(Plan.parse(local).name.isEmpty() ? "离线播放中" : Plan.parse(local).name);
+            tvTitle.setText(cachedPlan.name.isEmpty() ? "离线播放中" : cachedPlan.name);
         } else {
             // 无任何本地缓存：显示占位说明，而不是空白屏幕。
             showNoContent("暂无播放策略", "离线");
@@ -738,7 +755,9 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
             // 若下载期间被新策略取代，放弃切换。
             if (downloadEpoch.get() != epoch) return;
             // 下载完成 → 切换到新策略。
-            handler.post(() -> activatePlan(plan, fromCache));
+            handler.post(() -> {
+                if (downloadEpoch.get() == epoch) activatePlan(plan, fromCache);
+            });
         });
     }
 
@@ -773,8 +792,8 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
         player.releaseAll();
         hideStatusLayer();
         currentPlan = plan;
-        currentIndex = -1;
         currentSlot = null;
+        resetSlotPlayback();
         activeSlotKey = "";
         protectedHashes.clear();
         protectedHashes.addAll(plan.assetHashes());
@@ -807,6 +826,14 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
         switchToActiveSlot();
     }
 
+    private void resetSlotPlayback() {
+        readySlot = null;
+        currentIndex = -1;
+        itemDownloadPending = false;
+        deferredItemFile = null;
+        handler.removeCallbacks(nextRunnable);
+    }
+
     /** 找到当前时间命中的 slot，命中变化时切换播放。 */
     private void switchToActiveSlot() {
         if (currentPlan == null) return;
@@ -817,6 +844,7 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
             tvTitle.setText(currentPlan.name.isEmpty() ? "无生效时段" : currentPlan.name);
             player.stopCurrent();
             currentSlot = null;
+            resetSlotPlayback();
             activeSlotKey = "";
             showNoContent("暂无播放策略", "在线");
             return;
@@ -825,6 +853,7 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
             // 命中时段但没配素材：同上，按无广告处理。
             player.stopCurrent();
             currentSlot = null;
+            resetSlotPlayback();
             activeSlotKey = "";
             showNoContent("暂无播放策略", "在线");
             return;
@@ -837,8 +866,7 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
         // 命中变化：切换。
         activeSlotKey = key;
         currentSlot = active;
-        currentIndex = -1;
-        handler.removeCallbacks(nextRunnable);
+        resetSlotPlayback();
         // 顶部栏只显示策略名，时段详情在设置页查看。
         tvTitle.setText(currentPlan.name.isEmpty() ? "播放中" : currentPlan.name);
         Reporter.slotActivate(sn, key, active.startTime, active.endTime);
@@ -876,23 +904,30 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
             } finally {
                 if (slotAcquired) cache.releaseSlot(sn);
             }
-            handler.post(nextRunnable);
+            // 下载完成时若播放页在后台，保留「可首播」状态，onResume 会继续。
+            handler.post(() -> {
+                if (currentSlot != active) return;
+                readySlot = active;
+                if (currentIndex < 0) next();
+            });
         });
     }
 
     private void next() {
         // 后台只保活 MQTT，不推进播放队列。
-        if (!playbackActive) return;
+        if (!playbackActive || itemDownloadPending) return;
         // 先清掉所有待执行的自动切换，避免「视频播完」和「展示时长到点」各触发一次，连跳两条。
         handler.removeCallbacks(nextRunnable);
         if (currentPlan == null || currentSlot == null || currentSlot.items.isEmpty()) return;
-        currentIndex = (currentIndex + 1) % currentSlot.items.size();
-        Plan.Item item = currentSlot.items.get(currentIndex);
+        final Plan.Slot playingSlot = currentSlot;
+        final int selectedIndex = (currentIndex + 1) % playingSlot.items.size();
+        currentIndex = selectedIndex;
+        final Plan.Item item = playingSlot.items.get(selectedIndex);
         // 即将展示素材：收起状态占位层。
         hideStatusLayer();
 
         if (item.type == 3) {
-            player.play(item, null, currentSlot);
+            playScheduledItem(item, null, currentSlot);
             progress.setVisibility(View.GONE);
             scheduleNext(item);
             return;
@@ -900,8 +935,8 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
         File f = cache.fileFor(item.assetHash);
         if (!f.exists()) {
             // 缺失则尝试下载（同样排队，避免多设备同时抢带宽），失败跳过。
+            itemDownloadPending = true;
             downloadExecutor.execute(() -> {
-                final Plan.Slot playingSlot = currentSlot;
                 boolean acquired = false;
                 try {
                     cache.acquireSlot(sn, () -> currentSlot != playingSlot);
@@ -909,30 +944,61 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
                 } catch (Exception e) {
                     Logs.e("acquire slot failed (next)", e);
                 }
+                if (currentSlot != playingSlot) {
+                    if (acquired) cache.releaseSlot(sn);
+                    return;
+                }
                 try {
                     cache.download(sn, Config.baseUrl, item.assetHash);
                     Reporter.assetDownload(sn, item.assetHash, true, slotDesc(playingSlot), "");
-                    handler.post(() -> { player.play(item, cache.fileFor(item.assetHash), playingSlot); scheduleNext(item); });
+                    handler.post(() -> {
+                        if (currentSlot != playingSlot || currentIndex != selectedIndex) return;
+                        itemDownloadPending = false;
+                        if (playbackActive) {
+                            playScheduledItem(item, f, playingSlot);
+                            scheduleNext(item);
+                        } else {
+                            deferredItemFile = f;
+                        }
+                    });
                 } catch (Exception e) {
                     Logs.e("asset download failed " + item.assetHash, e);
                     Reporter.assetDownload(sn, item.assetHash, false, slotDesc(playingSlot), e.getMessage());
                     Reporter.playErrorEvent(sn, item.assetHash, e.getMessage());
-                    handler.post(nextRunnable);
+                    handler.post(() -> {
+                        if (currentSlot != playingSlot || currentIndex != selectedIndex) return;
+                        itemDownloadPending = false;
+                        if (playbackActive) handler.postDelayed(nextRunnable, 3000L);
+                        else currentIndex = -1; // 回到播放页后重新尝试，不能停在空画面。
+                    });
                 } finally {
                     if (acquired) cache.releaseSlot(sn);
                 }
             });
             return;
         }
-        player.play(item, f, currentSlot);
+        playScheduledItem(item, f, currentSlot);
         // 播放端不展示视频进度条，避免遮挡画面和频繁刷新导致资源浪费。
         progress.setVisibility(View.GONE);
         // 图片/视频都按展示时长调度下一个；duration<=0 表示不限时长（一直播到外部切换）。
         scheduleNext(item);
     }
 
+    /** 统一播放入口：单素材永远循环且不触发自身切换动画。 */
+    private void playScheduledItem(Plan.Item item, File file, Plan.Slot slot) {
+        if (slot != null && slot.items != null && slot.items.size() == 1) {
+            player.playSingleLoop(item, file, slot);
+        } else {
+            player.play(item, file, slot);
+        }
+    }
+
     private void scheduleNext(Plan.Item item) {
         if (!playbackActive) return;
+        // 单素材策略只循环当前素材，不重新 play，也不触发素材切换动画。
+        if (currentSlot != null && currentSlot.items != null && currentSlot.items.size() == 1) {
+            return;
+        }
         // duration <= 0 表示不限时长：不调度切换（视频/图片/网页一直循环，直到外部指令或时段切换）。
         if (item.duration <= 0) {
             return;
@@ -1064,26 +1130,11 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
                         String resp;
                         try {
                             resp = com.addispatcher.tv.core.HttpClient.get(Config.baseUrl + "/api/device/plan", sn);
-                            JsonObject obj = com.google.gson.JsonParser.parseString(resp).getAsJsonObject();
-                            if (obj.get("code").getAsInt() == 200) {
-                                JsonObject data = obj.getAsJsonObject("data");
-                                JsonObject p = (data.has("plan") && !data.get("plan").isJsonNull())
-                                        ? data.getAsJsonObject("plan") : null;
-                                if (p != null) {
-                                    // 保存完整策略 JSON 供离线兜底。
-                                    Plan.saveLocalPlan(cache.cacheDir(), p);
-                                    handler.post(() -> applyPlan(Plan.parse(p), false));
-                                } else {
-                                    // 后台已清空策略：停播并显示占位，不能继续播旧内容。
-                                    handler.post(this::onNoPlanFromServer);
-                                }
-                                if (msgID != null && !msgID.isEmpty()) {
-                                    com.addispatcher.tv.mqtt.MqttService planSvc = com.addispatcher.tv.mqtt.MqttService.instanceForAck();
-                                    if (planSvc != null) planSvc.ack(msgID, "plan_switch", true, "");
-                                }
-                            } else if (msgID != null && !msgID.isEmpty()) {
-                                com.addispatcher.tv.mqtt.MqttService planSvc = com.addispatcher.tv.mqtt.MqttService.instanceForAck();
-                                if (planSvc != null) planSvc.ack(msgID, "plan_switch", false, "拉取策略失败");
+                            JsonObject p = Api.readPlanResponse(resp);
+                            handler.post(() -> acceptPlanReply(p, false));
+                            if (msgID != null && !msgID.isEmpty()) {
+                                MqttService planSvc = MqttService.instanceForAck();
+                                if (planSvc != null) planSvc.ack(msgID, "plan_switch", true, "");
                             }
                         } catch (Exception e) {
                             if (msgID != null && !msgID.isEmpty()) {
@@ -1633,7 +1684,7 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
         Plan.Item item = currentSlot.items.get(currentIndex);
         if (item.type == 3) return;
         java.io.File f = cache.fileFor(item.assetHash);
-        if (f != null && f.exists()) player.play(item, f, currentSlot);
+        if (f != null && f.exists()) playScheduledItem(item, f, currentSlot);
     }
 
     private void reboot() {
@@ -1832,9 +1883,21 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
         com.addispatcher.tv.preview.PreviewController.onActivityResumed(this);
         backExit.onResume();
         applyCurrentRotationToUi();
-        player.resume();
-        if (currentSlot != null && currentIndex >= 0 && currentIndex < currentSlot.items.size()) {
-            scheduleNext(currentSlot.items.get(currentIndex));
+        // 设置页返回时优先恢复已有素材；若 TextureView 已被 ROM 销毁，则无动画重建，避免黑屏。
+        player.restoreAfterResume();
+        if (currentSlot != null && !itemDownloadPending) {
+            if (currentIndex < 0 && readySlot == currentSlot) {
+                next();
+            } else if (currentIndex >= 0 && currentIndex < currentSlot.items.size()) {
+                Plan.Item item = currentSlot.items.get(currentIndex);
+                if (deferredItemFile != null) {
+                    File file = deferredItemFile;
+                    deferredItemFile = null;
+                    hideStatusLayer();
+                    playScheduledItem(item, file, currentSlot);
+                }
+                scheduleNext(item);
+            }
         }
         // 从权限页/后台返回时，确保保活服务都在运行（权限授予后自动恢复）。
         startService(new Intent(this, MqttService.class));

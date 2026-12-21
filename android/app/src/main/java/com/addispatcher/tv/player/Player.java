@@ -49,6 +49,14 @@ public final class Player {
     private WebView webView;
     private ImageView imageView;
     private boolean released = false;
+    private boolean paused;
+    private int playbackGeneration;
+
+    // 保留当前播放描述，设置页返回/Surface 重建后可以无动画恢复画面，避免黑屏。
+    private Plan.Item currentItem;
+    private File currentCacheFile;
+    private Plan.Slot currentSlot;
+    private boolean currentForceLoop;
     // 当前视频显示的 TextureView（可被 View.draw 捕获；等比缩放时调整尺寸）。
     private android.view.TextureView currentSurface;
     // 当前 TextureView 的 SurfaceTexture 回调；切换素材时必须摘掉，避免旧 View 持有 MediaPlayer/Activity 引用。
@@ -145,10 +153,30 @@ public final class Player {
 
     /** 播放一个素材。 */
     public void play(Plan.Item item, File cacheFile, Plan.Slot slot) {
-        String mode = resolveTransition(item, slot);
+        playInternal(item, cacheFile, slot, true, false);
+    }
+
+    /**
+     * 播放单素材时使用：素材本身持续循环，不把同一素材当作一次切换，
+     * 因而不会重复触发切换动画或短暂露出黑底。
+     */
+    public void playSingleLoop(Plan.Item item, File cacheFile, Plan.Slot slot) {
+        playInternal(item, cacheFile, slot, false, true);
+    }
+
+    /** 播放一个素材；allowTransition=false 用于恢复当前画面/重新布局，不播放切换动画。 */
+    private void playInternal(Plan.Item item, File cacheFile, Plan.Slot slot,
+                              boolean allowTransition, boolean forceLoop) {
+        if (item == null) return;
+        currentItem = item;
+        currentCacheFile = cacheFile;
+        currentSlot = slot;
+        currentForceLoop = forceLoop;
+        String mode = allowTransition ? resolveTransition(item, slot) : com.addispatcher.tv.core.Transition.NONE;
         // 先中断上一轮进行中的过渡（摘掉旧快照，当前画面仍在容器里），再截取旧画面快照，
         // 之后才释放句柄、清容器、加新视图，最后跑过渡动画。
         cancelTransition();
+        final int generation = playbackGeneration;
         if (TransitionAnimator.enabled(mode)) transition.captureSnapshot();
         // 先释放上一个视频句柄，再移除视图，避免 Surface 销毁时 MediaPlayer 仍在播。
         if (currentVideo != null) {
@@ -157,14 +185,14 @@ public final class Player {
         }
         clearContainer();
         currentScaleConfig = resolveScaleConfig(item, slot);
-        currentItemMuted = item != null && item.muted;
-        applyRotation(resolveRotation(item == null ? 0 : item.rotation));
+        currentItemMuted = item.muted;
+        applyRotation(resolveRotation(item.rotation));
         switch (item.type) {
             case 1:
                 playImage(item, cacheFile);
                 break;
             case 2:
-                playVideo(item, cacheFile);
+                playVideo(item, cacheFile, forceLoop);
                 break;
             case 3:
                 playWeb(item);
@@ -178,6 +206,7 @@ public final class Player {
             // 移除上一次播放可能残留的重置回调，避免旧 postDelayed 把新动画的标志提前清掉。
             container.removeCallbacks(transitionResetRunnable);
             container.post(() -> {
+                if (generation != playbackGeneration || paused) return;
                 transition.apply(mode, dur);
                 // 动画时长 + 布局余量后放开预览截图；用具名 Runnable，活动销毁导致的
                 // 回调丢失也能在下次 play() 开头通过 removeCallbacks+赋值自愈。
@@ -187,6 +216,7 @@ public final class Player {
     }
 
     private void cancelTransition() {
+        playbackGeneration++;
         if (container != null) container.removeCallbacks(transitionResetRunnable);
         transitionRunning = false;
         transition.cancelAll();
@@ -197,12 +227,16 @@ public final class Player {
 
     /** 过渡时长：素材级 > 设备级 > 时段/策略级 > 全局默认。 */
     private int effectiveTransitionDuration(Plan.Item item, Plan.Slot slot) {
-        if (item != null && item.transitionDuration > 0) return item.transitionDuration;
-        if (Config.transitionDuration > 0) return Config.transitionDuration;
+        if (item != null && item.transitionDuration > 0) {
+            return com.addispatcher.tv.core.Transition.normalizeDuration(item.transitionDuration);
+        }
+        if (Config.transitionDuration > 0) {
+            return com.addispatcher.tv.core.Transition.normalizeDuration(Config.transitionDuration);
+        }
         if (slot != null && slot.defaultTransitionDuration > 0) {
             return com.addispatcher.tv.core.Transition.normalizeDuration(slot.defaultTransitionDuration);
         }
-        return Config.defaultTransitionDurationMs;
+        return com.addispatcher.tv.core.Transition.normalizeDuration(Config.defaultTransitionDurationMs);
     }
 
     /** 预览截图用：过渡动画是否进行中（动画期间截图会拍到接近透明的黑帧）。 */
@@ -308,7 +342,7 @@ public final class Player {
         imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
     }
 
-    private void playVideo(final Plan.Item item, File f) {
+    private void playVideo(final Plan.Item item, File f, final boolean forceLoop) {
         if (f == null || !f.exists()) {
             if (listener != null) listener.onError(item, "视频文件不存在");
             return;
@@ -378,21 +412,22 @@ public final class Player {
 
             /** 绑定 Surface 并按当前阶段决定「异步准备」还是「恢复播放」。 */
             private void bind(android.graphics.SurfaceTexture st, int width, int height) {
-                if (gen != videoGeneration || released) return;
+                if (gen != videoGeneration || released || currentVideo != mp) return;
                 if (st == null) return;
                 try {
                     if (bound[0] && boundTexture[0] == st) {
-                        if (prepared[0] && !mp.isPlaying()) mp.start();
+                        if (prepared[0] && !paused && !mp.isPlaying()) mp.start();
                         else prepareIfNeeded();
                         return;
                     }
                     // 注意：不要调用 setDefaultBufferSize —— 该 ROM 上改变缓冲区尺寸
                     // 会破坏解码器→SurfaceTexture 的输出路径（实测引入 -38 与全黑帧），
                     // 保持 TextureView 默认缓冲行为。
-                    mp.setSurface(new android.view.Surface(st));
+                    android.view.Surface surface = new android.view.Surface(st);
+                    try { mp.setSurface(surface); } finally { surface.release(); }
                     bound[0] = true;
                     boundTexture[0] = st;
-                    if (prepared[0] && !mp.isPlaying()) {
+                    if (prepared[0] && !paused && !mp.isPlaying()) {
                         // Surface 重建（息屏/尺寸变化）后重新出画面，音频不断。
                         mp.start();
                     } else {
@@ -420,7 +455,7 @@ public final class Player {
             mp.setDataSource(f.getAbsolutePath());
             dataSourceSet[0] = true;
             mp.setAudioStreamType(AudioManager.STREAM_MUSIC);
-            mp.setLooping(item.loop);
+            mp.setLooping(item.loop || forceLoop);
             mp.setOnPreparedListener(p -> {
                 if (gen != videoGeneration || released || currentVideo != p) return;
                 preparing[0] = false;
@@ -428,7 +463,7 @@ public final class Player {
                 applyVolume(p, item);
                 // 视频尺寸已知后再按显示比例布局（等比缩放时留黑边）。
                 applyVideoLayout(p);
-                if (!released) {
+                if (!paused && bound[0]) {
                     try {
                         p.start();
                     } catch (Exception e) {
@@ -447,15 +482,16 @@ public final class Player {
                 if (listener != null) listener.onError(item, err);
                 return true;
             });
-            // 非循环播放结束后立即切下一个（循环播放由上层按展示时长打断）。
+            // 非循环播放结束后立即切下一个；单素材由 forceLoop 强制循环，不重新触发切换动画。
             mp.setOnCompletionListener(p -> {
                 if (gen != videoGeneration || released || currentVideo != p) return;
-                if (!item.loop && listener != null) listener.onVideoDurationReached(item);
+                if (!item.loop && !forceLoop && listener != null) listener.onVideoDurationReached(item);
             });
         } catch (Exception e) {
             Logs.e("video prepare failed", e);
             try { tv.setSurfaceTextureListener(null); } catch (Exception ignored) {}
             releaseQuietly(mp);
+            currentVideo = null;
             if (listener != null) listener.onError(item, e.getMessage());
             return;
         }
@@ -696,6 +732,10 @@ public final class Player {
             currentVideo = null;
         }
         clearContainer();
+        currentItem = null;
+        currentCacheFile = null;
+        currentSlot = null;
+        currentForceLoop = false;
     }
 
     /** 释放全部资源（新策略切换时调用）：关闭所有视频句柄 + WebView。 */
@@ -722,6 +762,10 @@ public final class Player {
             try { wv.destroy(); } catch (Exception ignored) {}
         }
         webViews.clear();
+        currentItem = null;
+        currentCacheFile = null;
+        currentSlot = null;
+        currentForceLoop = false;
         // 释放完成后再放开：后续新播放会新建 Surface 回调，使用新的代号。
         released = false;
     }
@@ -731,7 +775,34 @@ public final class Player {
         try { mp.release(); } catch (Exception ignored) {}
     }
 
+    /**
+     * Activity 从设置页/后台回到前台时恢复当前画面。
+     * TextureView 在部分 ROM 上会在 Activity 切换期间销毁并重建；若容器已经空了，
+     * 仅调用 MediaPlayer.start() 不会重新创建视图，必须用当前素材无动画重播一次。
+     */
+    public void restoreAfterResume() {
+        paused = false;
+        if (released || currentItem == null) return;
+        boolean missingView = container == null || container.getChildCount() == 0;
+        boolean missingVideo = currentItem.type == 2 && currentVideo == null;
+        if (missingView || missingVideo) {
+            Logs.i("restore playback after resume, missingView=" + missingView
+                    + ", missingVideo=" + missingVideo);
+            playInternal(currentItem, currentCacheFile, currentSlot, false, currentForceLoop);
+            return;
+        }
+        if (currentVideo != null && currentSurface != null && currentSurfaceListener != null
+                && currentSurface.isAvailable()) {
+            // 不直接 start()：Surface 可能重建，prepareAsync 也可能仍未结束。
+            currentSurfaceListener.onSurfaceTextureAvailable(currentSurface.getSurfaceTexture(),
+                    currentSurface.getWidth(), currentSurface.getHeight());
+        }
+        if (webView != null) webView.onResume();
+    }
+
     public void pause() {
+        paused = true;
+        cancelTransition();
         if (currentVideo != null) {
             try { currentVideo.pause(); } catch (Exception ignored) {}
         }
@@ -739,10 +810,7 @@ public final class Player {
     }
 
     public void resume() {
-        if (currentVideo != null) {
-            try { currentVideo.start(); } catch (Exception ignored) {}
-        }
-        if (webView != null) webView.onResume();
+        restoreAfterResume();
     }
 
     public boolean isPlayingVideo() {
