@@ -256,12 +256,9 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
         }
     }
 
-    /** 打开设置页时携带当前播放项实际旋转，避免 Activity 启动时先闪到另一方向。 */
+    /** 选择与播放窗口方向相同的启动入口，系统绘制设置页之前就能确定方向。 */
     private void openSettings() {
-        Intent intent = new Intent(this, SettingsActivity.class);
-        int rotation = player != null ? player.effectiveRotation() : Config.defaultRotation;
-        intent.putExtra(SettingsActivity.EXTRA_ROTATION, Config.normalizeRotation(rotation, 0));
-        startActivity(intent);
+        startActivity(new Intent(this, SettingsActivity.forOrientation(getRequestedOrientation())));
     }
 
     private void bootstrap() {

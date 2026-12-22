@@ -47,10 +47,29 @@
             </intent-filter>
         </activity>
 
-        <!-- 设置页 -->
+        <!-- 由播放页选择与自身一致的入口。系统在创建窗口前读取方向，避免启动时先按传感器旋转。 -->
         <activity
-            android:name=".SettingsActivity"
-            android:screenOrientation="unspecified"
+            android:name=".SettingsActivity$Landscape"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/SettingsTheme"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode" />
+        <activity
+            android:name=".SettingsActivity$ReverseLandscape"
+            android:exported="false"
+            android:screenOrientation="reverseLandscape"
+            android:theme="@style/SettingsTheme"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode" />
+        <activity
+            android:name=".SettingsActivity$Portrait"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/SettingsTheme"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode" />
+        <activity
+            android:name=".SettingsActivity$ReversePortrait"
+            android:exported="false"
+            android:screenOrientation="reversePortrait"
             android:theme="@style/SettingsTheme"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode" />
 

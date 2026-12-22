@@ -29,9 +29,25 @@ import com.addispatcher.tv.mqtt.MqttService;
 /**
  * 设置页：后端地址配置、设备信息、连接状态、手动清理缓存、检查更新、自启指引。
  */
-public class SettingsActivity extends Activity {
-    public static final String EXTRA_ROTATION = "settings_rotation";
-    private int launchRotation = -1;
+public abstract class SettingsActivity extends Activity {
+    // 四个入口只声明启动方向，设置 UI、遥控和生命周期逻辑共用同一个实现。
+    public static final class Landscape extends SettingsActivity {}
+    public static final class ReverseLandscape extends SettingsActivity {}
+    public static final class Portrait extends SettingsActivity {}
+    public static final class ReversePortrait extends SettingsActivity {}
+
+    static Class<? extends SettingsActivity> forOrientation(int orientation) {
+        switch (orientation) {
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE:
+                return ReverseLandscape.class;
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:
+                return Portrait.class;
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT:
+                return ReversePortrait.class;
+            default:
+                return Landscape.class;
+        }
+    }
     private static final int[] REMOTE_FOCUS_ORDER = {
             R.id.btn_retry_mqtt,
             R.id.btn_save_url,
@@ -110,10 +126,6 @@ public class SettingsActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        launchRotation = Config.normalizeRotation(
-                getIntent().getIntExtra(EXTRA_ROTATION, -1), -1);
-        // 在 super.onCreate 和首帧布局之前锁定方向，避免先按 manifest/sensor 方向绘制一帧再旋回目标方向。
-        applySettingsRotation();
         super.onCreate(savedInstanceState);
         remoteInstance = this;
         setContentView(R.layout.activity_settings);
@@ -1094,20 +1106,6 @@ public class SettingsActivity extends Activity {
     }
 
     @Override
-    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
-        super.onConfigurationChanged(newConfig);
-        handler.post(this::applySettingsRotation);
-    }
-
-    /** 设置页使用播放页传入的实际方向；无传入值时才回退设备/系统默认。 */
-    private void applySettingsRotation() {
-        int rotation = launchRotation >= 0
-                ? launchRotation
-                : (Config.deviceRotation >= 0 ? Config.deviceRotation : Config.defaultRotation);
-        com.addispatcher.tv.core.UiRotation.applySystemOrientation(this, rotation);
-    }
-
-    @Override
     protected void onPause() {
         super.onPause();
         remoteResumed = false;
@@ -1121,7 +1119,6 @@ public class SettingsActivity extends Activity {
         remoteResumed = true;
         com.addispatcher.tv.core.AppForegroundTracker.onActivityResumed(this);
         com.addispatcher.tv.preview.PreviewController.onActivityResumed(this);
-        applySettingsRotation();
         handler.removeCallbacks(refreshRunnable);
         handler.postDelayed(refreshRunnable, 1000);
         noteInteraction(); // 从后台回到设置页重新计时

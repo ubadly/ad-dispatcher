@@ -186,7 +186,7 @@ public final class Player {
         clearContainer();
         currentScaleConfig = resolveScaleConfig(item, slot);
         currentItemMuted = item.muted;
-        applyRotation(resolveRotation(item.rotation));
+        applyRotation(effectiveRotation());
         switch (item.type) {
             case 1:
                 playImage(item, cacheFile);
@@ -280,14 +280,8 @@ public final class Player {
 
     /** 旋转优先级：设备级远程覆盖 > 素材级配置 > 系统默认。 */
     public int effectiveRotation() {
-        return resolveRotation(0);
-    }
-
-    private int resolveRotation(int itemRotation) {
-        if (Config.deviceRotation >= 0) return Config.deviceRotation;
-        int item = com.addispatcher.tv.core.Config.normalizeRotation(itemRotation, -1);
-        if (item >= 0) return item;
-        return Config.defaultRotation;
+        return com.addispatcher.tv.core.UiRotation.resolve(
+                Config.deviceRotation, currentItem == null ? -1 : currentItem.rotation, Config.defaultRotation);
     }
 
     private void playImage(Plan.Item item, File f) {

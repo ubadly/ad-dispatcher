@@ -7,6 +7,12 @@ import android.content.pm.ActivityInfo;
 public final class UiRotation {
     private UiRotation() {}
 
+    /** 设备级 > 当前素材级 > 全局默认；-1 表示没有覆盖。 */
+    public static int resolve(int device, int item, int globalDefault) {
+        return Config.normalizeRotation(device,
+                Config.normalizeRotation(item, Config.normalizeRotation(globalDefault, 0)));
+    }
+
     /** 按设备物理旋转配置设置 Activity 的系统方向。 */
     public static void applySystemOrientation(Activity activity, int rotation) {
         if (activity == null) return;

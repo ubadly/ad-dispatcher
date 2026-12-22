@@ -30,7 +30,7 @@ public final class Plan {
         public boolean loop = true;
         public boolean autoRefresh;
         public int refreshInterval = 60;
-        public int rotation = 0; // 0/90/180/270，顺时针旋转播放画面
+        public int rotation = -1; // -1 跟随默认；0/90/180/270 为指定角度
         public com.addispatcher.tv.core.ScaleConfig scaleConfig;
         // 素材切换过渡动画预设：none/fade/slide_left/slide_right/slide_up/slide_down/zoom。
         // 空串 = 未配置（跟随设备级/全局默认）；"none" = 显式硬切。
@@ -114,8 +114,7 @@ public final class Plan {
         it.autoRefresh = o.has("auto_refresh") && o.get("auto_refresh").getAsBoolean();
         it.refreshInterval = o.has("refresh_interval") ? o.get("refresh_interval").getAsInt() : 60;
         if (o.has("rotation") && o.get("rotation").isJsonPrimitive()) {
-            int r = o.get("rotation").getAsInt();
-            it.rotation = (r == 90 || r == 180 || r == 270) ? r : 0;
+            it.rotation = com.addispatcher.tv.core.Config.normalizeRotation(o.get("rotation").getAsInt(), -1);
         }
         if (o.has("scale_config") && o.get("scale_config").isJsonObject()) {
             it.scaleConfig = com.addispatcher.tv.core.ScaleConfig.from(o.getAsJsonObject("scale_config"));
