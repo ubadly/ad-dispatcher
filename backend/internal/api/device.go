@@ -178,6 +178,8 @@ func (h *DeviceHandler) Bootstrap(w http.ResponseWriter, r *http.Request) {
 		"default_scale_mode":           scaleCfg,
 		"default_rotation":             defaultRotation,
 		"default_transition":           transitionCfg,
+		"device_authorized":            status == model.DeviceManaged,
+		"device_status":                status,
 		"time":                         timeNowUnix(),
 	}
 
@@ -485,7 +487,12 @@ func (h *DeviceHandler) Config(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	traceID := traceFrom(ctx)
 	sn := deviceSNFrom(ctx)
-	status, _ := h.statusOf(sn)
+	dev, err := h.App.Store.GetDeviceBySN(ctx, sn)
+	if err != nil || dev == nil {
+		ServerError(w, "查询设备状态失败", traceID)
+		return
+	}
+	status := dev.Status
 	mqttCfg, cacheCfg, heartbeat, versionURL, scaleCfg, defaultRotation, idleReturnSeconds, transitionCfg := h.configPayload()
 	mqttCfg = mqttPayloadForStatus(mqttCfg, status)
 	OK(w, map[string]any{
@@ -497,6 +504,8 @@ func (h *DeviceHandler) Config(w http.ResponseWriter, r *http.Request) {
 		"default_scale_mode":           scaleCfg,
 		"default_rotation":             defaultRotation,
 		"default_transition":           transitionCfg,
+		"device_authorized":            status == model.DeviceManaged,
+		"device_status":                status,
 		"time":                         timeNowUnix(),
 	}, traceID)
 }

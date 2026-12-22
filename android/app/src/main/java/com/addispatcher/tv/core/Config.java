@@ -34,6 +34,15 @@ public final class Config {
     public static volatile String mqttClientPrefix = "ad-";
     public static volatile boolean mqttUseTLS = false;
 
+    public static synchronized void clearMqtt() {
+        mqttBroker = "";
+        mqttPort = 1883;
+        mqttUsername = "";
+        mqttPassword = "";
+        mqttClientPrefix = "ad-";
+        mqttUseTLS = false;
+    }
+
     // 缓存目录。
     public static final String CACHE_DIR = "assets";
     public static final String SN_PREF = "agent_config";

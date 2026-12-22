@@ -133,6 +133,9 @@ public class MqttService extends Service {
             retryPending = false;
             closeClient(true);
             lastAttemptFingerprint = "";
+            DebugStatus.mqttStatus = "未连接";
+            DebugStatus.mqttError = "未配置 broker";
+            notifyStatusChanged();
             return;
         }
         // 已连上且配置没变：不重连（这就是用户要的「一样就不要重新连接」）。

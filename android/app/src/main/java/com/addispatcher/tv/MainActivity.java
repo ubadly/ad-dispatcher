@@ -1573,11 +1573,19 @@ public class MainActivity extends Activity implements MqttService.Listener, Play
                             runOnUiThread(MainActivity.this::updateConnectionStatus);
                             DebugStatus.apiError = "";
                             DebugStatus.lastBootstrapMs = System.currentTimeMillis();
-                            // 素材域名可能与 MQTT 一起被改，同步更新。
-                                            // 配置有变化时：确保 MQTT 服务在运行，再按指纹决定是否重连。
+                            // 仅确认的授权状态才能停播，旧版配置回包缺少状态或网络失败不能误判。
                             handler.post(() -> {
                                 startService(new Intent(MainActivity.this, MqttService.class));
                                 MqttService.onConfigUpdated();
+                                if (r.deviceStatus == 0) {
+                                    pendingReview = true;
+                                    stopPlaybackAndClearLocal();
+                                    showNoContent("设备尚未通过审核", "待审核");
+                                    startPendingPolling();
+                                } else if (r.deviceStatus == 2 || r.deviceStatus == 3) {
+                                    pendingReview = false;
+                                    if (!"已禁用".equals(supplementalStatus)) onDeviceDisabled();
+                                }
                             });
                         }
                     } catch (Exception e) {

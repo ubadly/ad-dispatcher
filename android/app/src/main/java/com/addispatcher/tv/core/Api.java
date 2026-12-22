@@ -22,7 +22,9 @@ public final class Api {
     public static class BootstrapResult {
         public String planStatus = "new";   // unchanged | changed | new
         public JsonObject plan;             // 策略（changed/new 时）
-        public JsonObject mqtt = new JsonObject();
+        // -1 表示旧后端未下发状态；不能把缺失的授权信息当成未授权。
+        public int deviceStatus = -1;
+        public JsonObject mqtt;
         public JsonObject cache = new JsonObject();
         public long heartbeatInterval = 10;
         public long settingsIdleReturnSeconds = SettingsIdlePolicy.DEFAULT_TIMEOUT_MS / 1000L;
@@ -80,6 +82,10 @@ public final class Api {
                 default:
                     return null;
             }
+            int expectedStatus = "pending".equals(r.planStatus) ? 0 : "disabled".equals(r.planStatus) ? 2 : 1;
+            int status = readDeviceStatus(data);
+            if (status >= 0 && (status == 3 ? 2 : status) != expectedStatus) return null;
+            r.deviceStatus = status >= 0 ? status : expectedStatus;
             if (data.has("mqtt")) r.mqtt = data.getAsJsonObject("mqtt");
             if (data.has("cache")) r.cache = data.getAsJsonObject("cache");
             if (data.has("heartbeat_interval") && !data.get("heartbeat_interval").isJsonNull())
@@ -122,6 +128,33 @@ public final class Api {
         return data.getAsJsonObject();
     }
 
+    /** 只采信明确、合法的设备状态；旧版回包缺字段时返回未知状态。 */
+    static int readDeviceStatus(JsonObject data) {
+        JsonElement value = data.get("device_status");
+        JsonElement authorized = data.get("device_authorized");
+        int status = -1;
+        if (value != null && !value.isJsonNull()) {
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+                throw new IllegalArgumentException("invalid device_status");
+            }
+            status = value.getAsInt();
+            if (status < 0 || status > 3 || value.getAsDouble() != status) {
+                throw new IllegalArgumentException("invalid device_status");
+            }
+        }
+        if (authorized != null && !authorized.isJsonNull()) {
+            if (!authorized.isJsonPrimitive() || !authorized.getAsJsonPrimitive().isBoolean()) {
+                throw new IllegalArgumentException("invalid device_authorized");
+            }
+            boolean allowed = authorized.getAsBoolean();
+            if (status >= 0 && allowed != (status == 1)) {
+                throw new IllegalArgumentException("conflicting device authorization");
+            }
+            if (status < 0) status = allowed ? 1 : 2;
+        }
+        return status;
+    }
+
     /** 只有明确的 plan:null 表示无策略；坏回包/错误状态必须保留正在播放的内容。 */
     public static JsonObject readPlanResponse(String response) {
         JsonElement plan = successfulData(response).get("plan");
@@ -158,9 +191,8 @@ public final class Api {
         BootstrapResult r = new BootstrapResult();
         try {
             String resp = HttpClient.get(Config.baseUrl + "/api/device/config", sn);
-            JsonObject obj = JsonParser.parseString(resp).getAsJsonObject();
-            if (obj.get("code").getAsInt() != 200) return null;
-            JsonObject data = obj.getAsJsonObject("data");
+            JsonObject data = successfulData(resp);
+            r.deviceStatus = readDeviceStatus(data);
             if (data.has("mqtt")) r.mqtt = data.getAsJsonObject("mqtt");
             if (data.has("cache")) r.cache = data.getAsJsonObject("cache");
             if (data.has("heartbeat_interval") && !data.get("heartbeat_interval").isJsonNull())
@@ -189,7 +221,10 @@ public final class Api {
         if (r.deviceName != null && !r.deviceName.isEmpty()) {
             Config.saveCloudDeviceName(null, r.deviceName);
         }
-        if (r.mqtt != null) {
+        if (r.deviceStatus == 0 || r.deviceStatus == 2 || r.deviceStatus == 3) {
+            // 明确取消授权时停止接收旧 MQTT 指令；缺字段或请求错误不改变连接。
+            Config.clearMqtt();
+        } else if (r.mqtt != null && !r.mqtt.entrySet().isEmpty()) {
             // broker 为空时保留原值，避免一次异常响应把可用配置清空。
             String broker = str(r.mqtt, "broker", "");
             if (!broker.isEmpty()) Config.mqttBroker = broker;
